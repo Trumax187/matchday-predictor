@@ -15,6 +15,11 @@ The Odds API key is **not** stored here. Where a step needs it, use `ODDS_KEY=<y
 8. Save `days/<today>`.
 9. Health: write `system/status` {day, at, games, withOdds, credits, graded, ok, problems}.
 
-## Closing odds — every day 16:41 Lusaka (pending approval)
+## Closing odds — every day 16:41 Lusaka
 For today's games kicking off 20+ minutes later: `odds.py closing ... --min-credits 150`, save as `odc` on each match.
 Used for closing line value (CLV) on value bets.
+
+## Phone app data (Supabase)
+Both tasks finish by copying the day, new results and the health status into Supabase
+(project "Trumax187's Project", tables `mp_days`, `mp_results`, `mp_system`).
+The phone app reads these with the public read-only key; only the tasks can write.
