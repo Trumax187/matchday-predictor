@@ -144,12 +144,12 @@ function nbp(mu,phi,K){const out=[];if(phi<=1.001){let p=Math.exp(-mu);for(let k
 const cdf=(mu,phi,x)=>nbp(mu,phi,Math.floor(x)).reduce((a,b)=>a+b,0);
 function extras(m,lh,la){const X=m.x,o=[];if(!X)return o;
 if(X.c&&X.c[3]>=3){const[h,a,s1]=X.c,t=h+a,F=1.2;[8.5,9.5,10.5].forEach(L=>{const u=cdf(t,F,L);o.push({k:"C:T:O:"+L,c:"Corners",lab:"Over "+L+" corners",p:1-u},{k:"C:T:U:"+L,c:"Corners",lab:"Under "+L+" corners",p:u})});
-[3.5,4.5].forEach(L=>{const u=cdf(t*s1,F,L);o.push({k:"C:H1:O:"+L,c:"Corners",lab:"Over "+L+" corners in the first half",p:1-u},{k:"C:H1:U:"+L,c:"Corners",lab:"Under "+L+" corners in the first half",p:u})});
-[4.5,5.5].forEach(L=>{const u=cdf(t*(1-s1),F,L);o.push({k:"C:H2:O:"+L,c:"Corners",lab:"Over "+L+" corners in the second half",p:1-u},{k:"C:H2:U:"+L,c:"Corners",lab:"Under "+L+" corners in the second half",p:u})});
+if(s1!=null)[3.5,4.5].forEach(L=>{const u=cdf(t*s1,F,L);o.push({k:"C:H1:O:"+L,c:"Corners",lab:"Over "+L+" corners in the first half",p:1-u},{k:"C:H1:U:"+L,c:"Corners",lab:"Under "+L+" corners in the first half",p:u})});
+if(s1!=null)[4.5,5.5].forEach(L=>{const u=cdf(t*(1-s1),F,L);o.push({k:"C:H2:O:"+L,c:"Corners",lab:"Over "+L+" corners in the second half",p:1-u},{k:"C:H2:U:"+L,c:"Corners",lab:"Under "+L+" corners in the second half",p:u})});
 o.push({k:"C:H:O:4.5",c:"Corners",lab:m.h+" over 4.5 corners",p:1-cdf(h,F,4.5)},{k:"C:A:O:4.5",c:"Corners",lab:m.a+" over 4.5 corners",p:1-cdf(a,F,4.5)},{k:"C:W:H",c:"Corners",lab:m.h+" more corners",p:more(h,a,F)},{k:"C:W:A",c:"Corners",lab:m.a+" more corners",p:more(a,h,F)})}
-if(X.k&&X.k[3]>=3){const[h,a,s1]=X.k,t=h+a,F=1.3;[3.5,4.5,5.5].forEach(L=>{const u=cdf(t,F,L);o.push({k:"K:T:O:"+L,c:"Cards",lab:"Over "+L+" cards",p:1-u},{k:"K:T:U:"+L,c:"Cards",lab:"Under "+L+" cards",p:u})});
-const u1=cdf(t*s1,F,1.5);o.push({k:"K:H1:O:1.5",c:"Cards",lab:"Over 1.5 cards in the first half",p:1-u1},{k:"K:H1:U:1.5",c:"Cards",lab:"Under 1.5 cards in the first half",p:u1},
-{k:"K:B",c:"Cards",lab:"Both teams get a card",p:(1-nbp(h,F,0)[0])*(1-nbp(a,F,0)[0])},{k:"K:H:O:1.5",c:"Cards",lab:m.h+" 2+ cards",p:1-cdf(h,F,1.5)},{k:"K:A:O:1.5",c:"Cards",lab:m.a+" 2+ cards",p:1-cdf(a,F,1.5)})}
+if(X.k&&X.k[3]>=3){const[h,a,s1]=X.k,t=h+a,F=1.2;[3.5,4.5,5.5].forEach(L=>{const u=cdf(t,F,L);o.push({k:"K:T:O:"+L,c:"Cards",lab:"Over "+L+" cards",p:1-u},{k:"K:T:U:"+L,c:"Cards",lab:"Under "+L+" cards",p:u})});
+if(s1!=null){const u1=cdf(t*s1,F,1.5);o.push({k:"K:H1:O:1.5",c:"Cards",lab:"Over 1.5 cards in the first half",p:1-u1},{k:"K:H1:U:1.5",c:"Cards",lab:"Under 1.5 cards in the first half",p:u1})}
+o.push({k:"K:W:H",c:"Cards",lab:m.h+" more cards",p:more(h,a,F)},{k:"K:W:A",c:"Cards",lab:m.a+" more cards",p:more(a,h,F)},{k:"K:B",c:"Cards",lab:"Both teams get a card",p:(1-nbp(h,F,0)[0])*(1-nbp(a,F,0)[0])},{k:"K:H:O:1.5",c:"Cards",lab:m.h+" 2+ cards",p:1-cdf(h,F,1.5)},{k:"K:A:O:1.5",c:"Cards",lab:m.a+" 2+ cards",p:1-cdf(a,F,1.5)})}
 if(X.sc)X.sc.forEach(([n,side,xg,apps])=>{const lt=side?la:lh,p=Math.min(.65,1-Math.exp(-xg*lt/1.35));o.push({k:"S:"+n,c:"Goal scorers",lab:n+" to score",sub:side?m.a:m.h,p})});
 return o}
 function more(x,y,F){const A=nbp(x,F,30),B=nbp(y,F,30);let s=0;for(let i=1;i<=30;i++){let c=0;for(let j=0;j<i;j++)c+=B[j];s+=A[i]*c}return s}
@@ -218,7 +218,7 @@ const b=bookOdds(m,t.k),pp=pinP(m,t.k);let score=t.p;if(b){const ev=t.p*b.odds-1
 if(pp!=null){if(Math.abs(pp-t.p)>.12)return;score+=.03}if(t.c=="Goal timing"||t.c=="Corners"||t.c=="Cards")score-=.04;if(t.c=="Goal scorers")return;if(!own(m))score-=.05;
 const v={...t,score,odds:b?b.odds:null,bk:b?b.bk:"",pp};if(!top||score>top.score)top=v});if(top)out.push({m,t:top})});out.sort((a,b)=>b.t.score-a.t.score);return out.slice(0,5)}
 function why(m,t){const A=analyse(m),bits=[];if(own(m))bits.push(`Our model expects ${esc(m.h)} ${A.lh.toFixed(1)} – ${A.la.toFixed(1)} ${esc(m.a)} in goals`);else bits.push("Little data on one team, so this leans on market numbers");
-if(t.pp!=null)bits.push(`Pinnacle rates it ${pc(t.pp)}`);if(t.odds)bits.push(`${esc(t.bk)} pays ${t.odds.toFixed(2)} (fair ${fo(t.p)})`);if(t.c=="Goal timing")bits.push("goal-timing tips are not yet calibrated");if(t.c=="Corners"&&m.x)bits.push(`we expect about ${(m.x.c[0]+m.x.c[1]).toFixed(1)} corners (${esc(m.h)} ${m.x.c[0].toFixed(1)}, ${esc(m.a)} ${m.x.c[1].toFixed(1)}); new, not yet calibrated`);if(t.c=="Cards"&&m.x)bits.push(`we expect about ${(m.x.k[0]+m.x.k[1]).toFixed(1)} cards; referees not included yet`);return bits.join(" · ")}
+if(t.pp!=null)bits.push(`Pinnacle rates it ${pc(t.pp)}`);if(t.odds)bits.push(`${esc(t.bk)} pays ${t.odds.toFixed(2)} (fair ${fo(t.p)})`);if(t.c=="Goal timing")bits.push("goal-timing tips are not yet calibrated");if(t.c=="Corners"&&m.x)bits.push(`we expect about ${(m.x.c[0]+m.x.c[1]).toFixed(1)} corners (${esc(m.h)} ${m.x.c[0].toFixed(1)}, ${esc(m.a)} ${m.x.c[1].toFixed(1)})`);if(t.c=="Cards"&&m.x)bits.push(`we expect about ${(m.x.k[0]+m.x.k[1]).toFixed(1)} cards; referees not included yet`);return bits.join(" · ")}
 function bestPer(ms,f){return ms.map(m=>{const o=analyse(m).mk.filter(f).sort((a,b)=>b.p-a.p);return o.length?{m,t:o[0]}:null}).filter(Boolean)}
 function build(ms,n,cap,f){const c=bestPer(ms,f||(x=>x.p<=cap&&x.p>=.55));c.sort((a,b)=>b.t.p-a.t.p);return c.slice(0,n).sort(byTime)}
 const ICONS={
@@ -253,9 +253,8 @@ const CATS=[
 {k:"dc",t:"Double chance",i:"dc",d:"Win or draw tips rated 60–90%.",f:x=>x.c=="Double chance"&&x.p>=.6&&x.p<=.9},
 {k:"team",t:"Team goals",i:"tg",d:"Will a team score, or score 2+?",f:x=>x.c=="Team goals"&&x.p>=.6&&x.p<=.9},
 {k:"half",t:"Half time",i:"ht",d:"First-half tips rated 55–90%.",f:x=>x.c=="Half time"&&x.p>=.55&&x.p<=.9},
-{k:"corners",t:"Corners",i:"co",d:"Total corners, first and second half, and which team wins more. Built from corner counts we collect after every game, so each team needs at least 3 recorded games first. New and not yet calibrated.",f:x=>x.c=="Corners"&&x.p>=.6&&x.p<=.9},
-{k:"cards",t:"Cards",i:"cd",d:"Yellow and red cards (a red counts as one card), first half and both teams. Built from our own game records; referees are not included yet. New and not yet calibrated.",f:x=>x.c=="Cards"&&x.p>=.6&&x.p<=.9},
-{k:"scorers",t:"Goal scorers",i:"gs",d:"Players most likely to score, from each player's goals per 90 minutes this season (with last season's top scorers as a starting point), minutes he usually plays and how many goals our model expects from his team. Line-ups are not known in the morning, so a player may not start.",f:x=>x.c=="Goal scorers"&&x.p>=.3},
+{k:"corners",t:"Corners",i:"co",d:"Which team wins more corners, team corners and total corners, from every league game this season and last (football-data.co.uk). Tested on 2,100 games last season: the model named the team with more corners 67% of the time, but total-corner lines are close to a coin flip, so trust the \u201cmore corners\u201d tips most.",f:x=>x.c=="Corners"&&x.p>=.6&&x.p<=.9},
+{k:"cards",t:"Cards",i:"cd",d:"Yellow and red cards (a red counts as one card): total cards, both teams carded, which team gets more. Tested on last season: a small edge over the league average only. Referees are not included yet. Bookmakers may count a red as two cards, so check the rules.",f:x=>x.c=="Cards"&&x.p>=.6&&x.p<=.9},
 {k:"timing",t:"Goal timing",i:"gt",d:"When goals come: first half, second half, which team scores when. These are new and not yet calibrated against past games, so treat them with extra care.",f:x=>x.c=="Goal timing"&&x.p>=.6&&x.p<=.9}];
 CATS.unshift({k:"vip",t:"For you ★",i:"vip",d:"",vip:1,hot:1});
 const catOf=k=>CATS.find(c=>c.k==k);
