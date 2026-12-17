@@ -173,7 +173,7 @@ const lab=v=>v===true?"Won":v===false?"Lost":"Not played yet";
 const FALLBACK=[{date:"2026-12-09",matches:[]}];
 let days=FALLBACK,results=ls.get("mdp-results",{}),db=null,live=false;
 let view=location.hash.slice(1)||"home",mode="today",page=0,openM=new Set();
-let STATUS=null,NAME=ls.get("mdp-name","Amen"),PIN=ls.get("mdp-pin",""),vipOpen=false;
+let STATUS=null,NAME=ls.get("mdp-name","Trumax"),PIN=ls.get("mdp-pin",""),vipOpen=false;
 function greet(){const h=new Date().getHours();return(h<12?"Good morning":h<17?"Good afternoon":"Good evening")+(NAME?", "+NAME:"")}
 let bets=ls.get("mdp-bets",[]),uid=null,betDraft={desc:"",odds:"",stake:"5"};
 let slip=ls.get("mdp-slip",[]),bank=ls.get("mdp-bank",""),slipOdds=ls.get("mdp-slipodds",{odds:"",stake:"10"}),vSel={mid:"",k:"1",odds:""};
