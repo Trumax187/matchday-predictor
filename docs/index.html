@@ -132,7 +132,7 @@ function fit(p){const key=p.join();if(fitCache[key])return fitCache[key];const p
 const FT={"1":(h,a)=>h>a,"X":(h,a)=>h==a,"2":(h,a)=>a>h,"1X":(h,a)=>h>=a,"X2":(h,a)=>a>=h,"12":(h,a)=>h!=a,O15:(h,a)=>h+a>1,O25:(h,a)=>h+a>2,U25:(h,a)=>h+a<3,U35:(h,a)=>h+a<4,BTTS:(h,a)=>h>0&&a>0,NB:(h,a)=>!(h>0&&a>0),HS:(h,a)=>h>0,HN:(h,a)=>h==0,H15:(h,a)=>h>1,AS:(h,a)=>a>0,AN:(h,a)=>a==0,A15:(h,a)=>a>1};
 const HTF={HT00:(h,a)=>h+a==0,HTG:(h,a)=>h+a>0,HTU15:(h,a)=>h+a<2,HTX:(h,a)=>h==a};
 const TMF={G2H:(r)=>r.h+r.a-r.hh-r.ha>0,O15_2H:(r)=>r.h+r.a-r.hh-r.ha>1,HS2:(r)=>r.h-r.hh>0,AS2:(r)=>r.a-r.ha>0,HS1:(r)=>r.hh>0,AS1:(r)=>r.ha>0,H2_1H:(r)=>r.hh>1,A2_1H:(r)=>r.ha>1};
-function hit(k,r){if(!r)return null;if(FT[k])return FT[k](r.h,r.a);if(HTF[k])return r.hh==null||r.ha==null?null:HTF[k](r.hh,r.ha);if(TMF[k])return r.hh==null||r.ha==null?null:TMF[k](r);return null}
+function hit(k,r){if(!r)return null;if(FT[k])return FT[k](r.h,r.a);if(HTF[k])return r.hh==null||r.ha==null?null:HTF[k](r.hh,r.ha);if(TMF[k])return r.hh==null||r.ha==null?null:TMF[k](r);if(k.includes(":"))return hitX(k,r);return null}
 function half(lh,la){const f=.45,h=lh*f,a=la*f,t=h+a,e=Math.exp(-t);let dr=0;for(let k=0;k<=8;k++)dr+=pois(h,k)*pois(a,k);
 return[{k:"HT00",c:"Half time",lab:"0–0 at half time",p:e},{k:"HTG",c:"Half time",lab:"Goal in the first half",p:1-e},{k:"HTU15",c:"Half time",lab:"Under 1.5 goals at half time",p:e*(1+t)},{k:"HTX",c:"Half time",lab:"Draw at half time",p:dr}]}
 function timing(m,lh,la){const P0=l=>Math.exp(-l),P1=l=>Math.exp(-l)*(1+l),h1=lh*.45,a1=la*.45,h2=lh*.55,a2=la*.55,t2=h2+a2;
@@ -140,6 +140,25 @@ return[{k:"G2H",c:"Goal timing",lab:"Goal in the second half",p:1-P0(t2)},{k:"O1
 {k:"HS1",c:"Goal timing",lab:m.h+" scores in the first half",p:1-P0(h1)},{k:"AS1",c:"Goal timing",lab:m.a+" scores in the first half",p:1-P0(a1)},
 {k:"HS2",c:"Goal timing",lab:m.h+" scores in the second half",p:1-P0(h2)},{k:"AS2",c:"Goal timing",lab:m.a+" scores in the second half",p:1-P0(a2)},
 {k:"H2_1H",c:"Goal timing",lab:m.h+" 2+ goals in the first half",p:1-P1(h1)},{k:"A2_1H",c:"Goal timing",lab:m.a+" 2+ goals in the first half",p:1-P1(a1)}]}
+function nbp(mu,phi,K){const out=[];if(phi<=1.001){let p=Math.exp(-mu);for(let k=0;k<=K;k++){out.push(p);p*=mu/(k+1)}return out}const r=mu/(phi-1),q=r/(r+mu);let p=Math.pow(q,r);for(let k=0;k<=K;k++){out.push(p);p*=(k+r)/(k+1)*(1-q)}return out}
+const cdf=(mu,phi,x)=>nbp(mu,phi,Math.floor(x)).reduce((a,b)=>a+b,0);
+function extras(m,lh,la){const X=m.x,o=[];if(!X)return o;
+if(X.c&&X.c[3]>=3){const[h,a,s1]=X.c,t=h+a,F=1.2;[8.5,9.5,10.5].forEach(L=>{const u=cdf(t,F,L);o.push({k:"C:T:O:"+L,c:"Corners",lab:"Over "+L+" corners",p:1-u},{k:"C:T:U:"+L,c:"Corners",lab:"Under "+L+" corners",p:u})});
+[3.5,4.5].forEach(L=>{const u=cdf(t*s1,F,L);o.push({k:"C:H1:O:"+L,c:"Corners",lab:"Over "+L+" corners in the first half",p:1-u},{k:"C:H1:U:"+L,c:"Corners",lab:"Under "+L+" corners in the first half",p:u})});
+[4.5,5.5].forEach(L=>{const u=cdf(t*(1-s1),F,L);o.push({k:"C:H2:O:"+L,c:"Corners",lab:"Over "+L+" corners in the second half",p:1-u},{k:"C:H2:U:"+L,c:"Corners",lab:"Under "+L+" corners in the second half",p:u})});
+o.push({k:"C:H:O:4.5",c:"Corners",lab:m.h+" over 4.5 corners",p:1-cdf(h,F,4.5)},{k:"C:A:O:4.5",c:"Corners",lab:m.a+" over 4.5 corners",p:1-cdf(a,F,4.5)},{k:"C:W:H",c:"Corners",lab:m.h+" more corners",p:more(h,a,F)},{k:"C:W:A",c:"Corners",lab:m.a+" more corners",p:more(a,h,F)})}
+if(X.k&&X.k[3]>=3){const[h,a,s1]=X.k,t=h+a,F=1.3;[3.5,4.5,5.5].forEach(L=>{const u=cdf(t,F,L);o.push({k:"K:T:O:"+L,c:"Cards",lab:"Over "+L+" cards",p:1-u},{k:"K:T:U:"+L,c:"Cards",lab:"Under "+L+" cards",p:u})});
+const u1=cdf(t*s1,F,1.5);o.push({k:"K:H1:O:1.5",c:"Cards",lab:"Over 1.5 cards in the first half",p:1-u1},{k:"K:H1:U:1.5",c:"Cards",lab:"Under 1.5 cards in the first half",p:u1},
+{k:"K:B",c:"Cards",lab:"Both teams get a card",p:(1-nbp(h,F,0)[0])*(1-nbp(a,F,0)[0])},{k:"K:H:O:1.5",c:"Cards",lab:m.h+" 2+ cards",p:1-cdf(h,F,1.5)},{k:"K:A:O:1.5",c:"Cards",lab:m.a+" 2+ cards",p:1-cdf(a,F,1.5)})}
+if(X.sc)X.sc.forEach(([n,side,xg,apps])=>{const lt=side?la:lh,p=Math.min(.65,1-Math.exp(-xg*lt/1.35));o.push({k:"S:"+n,c:"Goal scorers",lab:n+" to score",sub:side?m.a:m.h,p})});
+return o}
+function more(x,y,F){const A=nbp(x,F,30),B=nbp(y,F,30);let s=0;for(let i=1;i<=30;i++){let c=0;for(let j=0;j<i;j++)c+=B[j];s+=A[i]*c}return s}
+function hitX(k,r){const X=r&&r.x;if(!X)return null;const p=k.split(":");
+if(p[0]=="S")return X.s?X.s.includes(k.slice(2)):null;
+const v=p[0]=="C"?X.c:X.k;if(!v||v[0]==null)return null;if(p[1]=="B")return v[0]>0&&v[1]>0;
+if(p[1]=="W")return p[2]=="H"?v[0]>v[1]:v[1]>v[0];
+let n;if(p[1]=="T")n=v[0]+v[1];else if(p[1]=="H")n=v[0];else if(p[1]=="A")n=v[1];else{if(v[2]==null||v[3]==null)return null;const h1=v[2]+v[3];n=p[1]=="H1"?h1:v[0]+v[1]-h1}
+const L=parseFloat(p[3]);return p[2]=="O"?n>L:n<L}
 const own=m=>m.lh>0&&m.la>0&&!m.low;
 function analyse(m){if(m._a)return m._a;const[lh,la]=own(m)?[m.lh,m.la]:fit(m.p),g=matrix(lh,la),s=stats(g);
 const mk=[{k:"1",c:"Result",lab:m.h+" wins",p:s.H},{k:"X",c:"Result",lab:"Draw",p:s.D},{k:"2",c:"Result",lab:m.a+" wins",p:s.A},
@@ -148,7 +167,7 @@ const mk=[{k:"1",c:"Result",lab:m.h+" wins",p:s.H},{k:"X",c:"Result",lab:"Draw",
 {k:"BTTS",c:"BTTS",lab:"Both teams score: yes",p:s.btts},{k:"NB",c:"BTTS",lab:"Both teams score: no",p:1-s.btts},
 {k:"HS",c:"Team goals",lab:m.h+" to score",p:1-s.h0},{k:"H15",c:"Team goals",lab:m.h+" over 1.5 goals",p:1-s.h1},{k:"HN",c:"Team goals",lab:m.h+" won't score",p:s.h0},
 {k:"AS",c:"Team goals",lab:m.a+" to score",p:1-s.a0},{k:"A15",c:"Team goals",lab:m.a+" over 1.5 goals",p:1-s.a1},{k:"AN",c:"Team goals",lab:m.a+" won't score",p:s.a0},
-...half(lh,la),...timing(m,lh,la)];
+...half(lh,la),...timing(m,lh,la),...extras(m,lh,la)];
 if(CAL.keys){const K=CAL.keys,c=k=>{const x=mk.find(y=>y.k==k);if(!x)return null;const ab=K[k];if(!ab)return x.p;const p=Math.min(.9999,Math.max(.0001,x.p));return 1/(1+Math.exp(-(ab[0]*Math.log(p/(1-p))+ab[1])))};
 let a=c("1"),b=c("X"),d=c("2");const t=a+b+d;a/=t;b/=t;d/=t;const V={"1":a,"X":b,"2":d,"1X":a+b,"X2":d+b,"12":a+d,O15:c("O15"),O25:c("O25"),U35:c("U35"),BTTS:c("BTTS"),HS:c("HS"),AS:c("AS"),H15:c("H15"),A15:c("A15"),HT00:c("HT00"),HTU15:c("HTU15"),HTX:c("HTX")};
 V.U25=1-V.O25;V.NB=1-V.BTTS;V.HN=1-V.HS;V.AN=1-V.AS;V.HTG=1-V.HT00;mk.forEach(x=>{if(V[x.k]!=null)x.p=V[x.k]})}else mk.forEach(x=>x.p=calib(x));
@@ -196,10 +215,10 @@ function vbCLV(){let s=0,n=0,pos=0;pastDays().concat(todayDay()?[todayDay()]:[])
 function vbProfit(maxDays){let pl=0,n=0;pastDays().filter(d=>!d.bt).slice(0,maxDays||99).forEach(d=>valueTips(d).forEach(x=>{const v=hit(x.t.k,results[x.m.id]);if(v===null)return;n++;pl+=v?5*(x.t.odds-1):-5}));return{pl,n}}
 function vipPicks(d){if(!d)return[];const out=[];d.matches.forEach(m=>{const A=analyse(m);let top=null;A.mk.forEach(t=>{if(t.p<.66||t.p>.92)return;
 const b=bookOdds(m,t.k),pp=pinP(m,t.k);let score=t.p;if(b){const ev=t.p*b.odds-1;if(ev<-.06)return;score+=Math.min(.1,Math.max(-.05,ev))*1.5}
-if(pp!=null){if(Math.abs(pp-t.p)>.12)return;score+=.03}if(t.c=="Goal timing")score-=.04;if(!own(m))score-=.05;
+if(pp!=null){if(Math.abs(pp-t.p)>.12)return;score+=.03}if(t.c=="Goal timing"||t.c=="Corners"||t.c=="Cards")score-=.04;if(t.c=="Goal scorers")return;if(!own(m))score-=.05;
 const v={...t,score,odds:b?b.odds:null,bk:b?b.bk:"",pp};if(!top||score>top.score)top=v});if(top)out.push({m,t:top})});out.sort((a,b)=>b.t.score-a.t.score);return out.slice(0,5)}
 function why(m,t){const A=analyse(m),bits=[];if(own(m))bits.push(`Our model expects ${esc(m.h)} ${A.lh.toFixed(1)} – ${A.la.toFixed(1)} ${esc(m.a)} in goals`);else bits.push("Little data on one team, so this leans on market numbers");
-if(t.pp!=null)bits.push(`Pinnacle rates it ${pc(t.pp)}`);if(t.odds)bits.push(`${esc(t.bk)} pays ${t.odds.toFixed(2)} (fair ${fo(t.p)})`);if(t.c=="Goal timing")bits.push("goal-timing tips are not yet calibrated");return bits.join(" · ")}
+if(t.pp!=null)bits.push(`Pinnacle rates it ${pc(t.pp)}`);if(t.odds)bits.push(`${esc(t.bk)} pays ${t.odds.toFixed(2)} (fair ${fo(t.p)})`);if(t.c=="Goal timing")bits.push("goal-timing tips are not yet calibrated");if(t.c=="Corners"&&m.x)bits.push(`we expect about ${(m.x.c[0]+m.x.c[1]).toFixed(1)} corners (${esc(m.h)} ${m.x.c[0].toFixed(1)}, ${esc(m.a)} ${m.x.c[1].toFixed(1)}); new, not yet calibrated`);if(t.c=="Cards"&&m.x)bits.push(`we expect about ${(m.x.k[0]+m.x.k[1]).toFixed(1)} cards; referees not included yet`);return bits.join(" · ")}
 function bestPer(ms,f){return ms.map(m=>{const o=analyse(m).mk.filter(f).sort((a,b)=>b.p-a.p);return o.length?{m,t:o[0]}:null}).filter(Boolean)}
 function build(ms,n,cap,f){const c=bestPer(ms,f||(x=>x.p<=cap&&x.p>=.55));c.sort((a,b)=>b.t.p-a.t.p);return c.slice(0,n).sort(byTime)}
 const ICONS={
@@ -215,6 +234,9 @@ dw:'<svg viewBox="0 0 40 40"><path d="M12 6h16v7a8 8 0 0 1-16 0zM12 9H6v2a6 6 0 
 bk:'<svg viewBox="0 0 40 40"><path d="M6 30h28M10 30V20M17 30V14M24 30V18M31 30V9"/><path d="M8 12l8-5 6 4 10-6"/></svg>',
 vb:'<svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="14"/><path d="M15 25l10-10M15.5 15.5h.01M24.5 24.5h.01"/></svg>',
 gt:'<svg viewBox="0 0 40 40"><circle cx="20" cy="22" r="13"/><path d="M20 22V14M20 22l6 4M16 4h8M20 4v5"/></svg>',
+co:'<svg viewBox="0 0 40 40"><path d="M10 35V6l14 5-14 5"/><path d="M6 35h28"/><path d="M22 35a8 8 0 0 1 8-8"/></svg>',
+cd:'<svg viewBox="0 0 40 40"><rect x="9" y="8" width="14" height="20" rx="2" transform="rotate(-10 16 18)"/><rect x="18" y="12" width="14" height="20" rx="2" transform="rotate(10 25 22)"/></svg>',
+gs:'<svg viewBox="0 0 40 40"><circle cx="20" cy="11" r="5"/><path d="M11 35c0-8 4-14 9-14s9 6 9 14"/><circle cx="31" cy="31" r="4"/></svg>',
 vip:'<svg viewBox="0 0 40 40"><path d="M20 5l4.5 9.5 10.5 1.2-7.8 7.1 2.2 10.4L20 28l-9.4 5.2 2.2-10.4-7.8-7.1 10.5-1.2z"/></svg>',
 mt:'<svg viewBox="0 0 40 40"><rect x="5" y="8" width="30" height="24" rx="2"/><path d="M20 8v24M5 15h5v10H5M35 15h-5v10h5"/><circle cx="20" cy="20" r="3.5"/></svg>',
 sl:'<svg viewBox="0 0 40 40"><rect x="7" y="5" width="26" height="30" rx="3"/><path d="M13 13h14M13 20h14M13 27h8"/></svg>',
@@ -231,6 +253,9 @@ const CATS=[
 {k:"dc",t:"Double chance",i:"dc",d:"Win or draw tips rated 60–90%.",f:x=>x.c=="Double chance"&&x.p>=.6&&x.p<=.9},
 {k:"team",t:"Team goals",i:"tg",d:"Will a team score, or score 2+?",f:x=>x.c=="Team goals"&&x.p>=.6&&x.p<=.9},
 {k:"half",t:"Half time",i:"ht",d:"First-half tips rated 55–90%.",f:x=>x.c=="Half time"&&x.p>=.55&&x.p<=.9},
+{k:"corners",t:"Corners",i:"co",d:"Total corners, first and second half, and which team wins more. Built from corner counts we collect after every game, so each team needs at least 3 recorded games first. New and not yet calibrated.",f:x=>x.c=="Corners"&&x.p>=.6&&x.p<=.9},
+{k:"cards",t:"Cards",i:"cd",d:"Yellow and red cards (a red counts as one card), first half and both teams. Built from our own game records; referees are not included yet. New and not yet calibrated.",f:x=>x.c=="Cards"&&x.p>=.6&&x.p<=.9},
+{k:"scorers",t:"Goal scorers",i:"gs",d:"Players most likely to score, from each player's goals per 90 minutes this season (with last season's top scorers as a starting point), minutes he usually plays and how many goals our model expects from his team. Line-ups are not known in the morning, so a player may not start.",f:x=>x.c=="Goal scorers"&&x.p>=.3},
 {k:"timing",t:"Goal timing",i:"gt",d:"When goals come: first half, second half, which team scores when. These are new and not yet calibrated against past games, so treat them with extra care.",f:x=>x.c=="Goal timing"&&x.p>=.6&&x.p<=.9}];
 CATS.unshift({k:"vip",t:"For you ★",i:"vip",d:"",vip:1,hot:1});
 const catOf=k=>CATS.find(c=>c.k==k);
@@ -258,6 +283,7 @@ return `<div class="hero"><p class="big">${esc(greet())}</p><p>${list.length?`He
 ${list.length?`${list.map(card).join("")}
 <div class="banner">If you combine the top 2: <b>${pc(P2)}</b> chance, fair odds <b>${(1/P2).toFixed(2)}</b>.<br>All ${list.length} together: <b>${pc(P)}</b> chance, fair odds <b>${(1/P).toFixed(2)}</b>. Singles are safer.</div>
 <div class="row" style="justify-content:center;margin-bottom:10px"><button class="btn" data-copy="vip">Put top 2 on my slip</button></div>`:""}
+${(()=>{const sc=[];(d?d.matches:[]).forEach(m=>analyse(m).mk.forEach(t=>{if(t.c=="Goal scorers")sc.push({m,t})}));sc.sort((a,b)=>b.t.p-a.t.p);const top=sc.slice(0,3);return top.length?`<p class="sec">⚽ Scorer picks</p>${top.map(x=>tipCard(x).replace("</small></div><div class=\"odd\">",`<br>Plays for ${esc(x.t.sub)} · scorer tips pay well but even the best hit less than half the time, so stake small</small></div><div class="odd">`)).join("")}`:""})()}
 <div class="panel"><p class="sec" style="margin-top:0">Your settings</p><div class="row"><label>Your name <input type="text" id="setName" value="${esc(NAME)}" style="min-height:44px;padding:0 10px;border-radius:8px;border:1px solid var(--line);background:var(--card2);font-size:16px;width:160px"></label></div>
 <div class="row" style="margin-top:8px"><label>PIN for this page <input type="password" inputmode="numeric" id="setPin" placeholder="${PIN?"set":"none"}" style="min-height:44px;padding:0 10px;border-radius:8px;border:1px solid var(--line);background:var(--card2);font-size:16px;width:120px"></label><button class="btn ghost" id="savePin">Save PIN</button>${PIN?'<button class="btn ghost" id="clearPin">Remove PIN</button>':""}</div>
 <p class="note">The PIN only hides this page on this phone. The app's data is public, so it isn't real security; a proper private login can come later.</p>
@@ -385,7 +411,7 @@ render();
 const SUPA="https://ufgbalbawzvbpmzhsddx.supabase.co",SKEY="sb_publishable_vtuCADW7iQ0JTWheExOZKA_S4nXo9Kf";
 async function supaGet(t,q){const r=await fetch(`${SUPA}/rest/v1/${t}?${q}`,{headers:{apikey:SKEY,Authorization:"Bearer "+SKEY}});if(!r.ok)throw new Error(t+" "+r.status);return r.json()}
 function applySupa(D){if(D.cal){CAL={rho:Number(D.cal.rho)||0,groups:D.cal.groups||{},keys:D.cal.keys&&typeof D.cal.keys=="object"?D.cal.keys:null};for(const k in fitCache)delete fitCache[k]}
-if(D.status)STATUS=D.status;const r={...results};(D.results||[]).forEach(v=>{if(v&&v.id){r[v.id]={h:Number(v.h),a:Number(v.a)};if(v.hh!=null&&v.ha!=null){r[v.id].hh=Number(v.hh);r[v.id].ha=Number(v.ha)}}});results=r;
+if(D.status)STATUS=D.status;const r={...results};(D.results||[]).forEach(v=>{if(v&&v.id){r[v.id]={h:Number(v.h),a:Number(v.a)};if(v.hh!=null&&v.ha!=null){r[v.id].hh=Number(v.hh);r[v.id].ha=Number(v.ha)}if(v.x)r[v.id].x=v.x;}});results=r;
 days.forEach(d=>d.matches.forEach(m=>delete m._a));if(D.days&&D.days.length)setDays(D.days);else render()}
 async function supaLoad(){try{const since=new Date(Date.now()-45*864e5).toISOString().slice(0,10);
 const [dd,rr,ss]=await Promise.all([supaGet("mp_days",`select=data&date=gte.${since}`),supaGet("mp_results",`select=data&updated_at=gte.${since}`),supaGet("mp_system","select=id,data")]);
@@ -397,7 +423,7 @@ try{db.collection("days").onSnapshot(s=>setDays(s.docs.map(d=>d.data())),()=>{})
 db.collection("system").doc("status").onSnapshot(sn=>{if(sn.exists){STATUS=sn.data();render()}},()=>{});
 db.collection("system").doc("cal").onSnapshot(sn=>{if(sn.exists){const v=sn.data();CAL={rho:Number(v.rho)||0,groups:v.groups||{},keys:v.keys&&typeof v.keys=="object"?v.keys:null};for(const k in fitCache)delete fitCache[k];days.forEach(d=>d.matches.forEach(m=>delete m._a));render()}},()=>{});
 (async()=>{try{const u=await window.claude.use("user");if(!u)return;uid=await u.id();if(!uid)return;db.collection("data/users/"+uid).onSnapshot(sn=>{if(sn.metadata&&sn.metadata.fromCache&&!sn.docs.length)return;const remote=sn.docs.map(d=>d.data()).filter(b=>b&&b.id);const ids=new Set(remote.map(b=>b.id));const local=bets.filter(b=>!ids.has(b.id));local.forEach(b=>db.collection("data/users/"+uid).doc(b.id).set(b).catch(()=>{}));bets=[...remote.map(b=>({...b})),...local];ls.set("mdp-bets",bets);render()},()=>{})}catch(e){}})();
-db.collection("results").onSnapshot(s=>{const r={...results};s.docs.forEach(d=>{const v=d.data();if(v&&v.id){r[v.id]={h:Number(v.h),a:Number(v.a)};if(v.hh!=null&&v.ha!=null){r[v.id].hh=Number(v.hh);r[v.id].ha=Number(v.ha)}}});results=r;ls.set("mdp-results",results);render()},()=>{})}catch(e){}})();
+db.collection("results").onSnapshot(s=>{const r={...results};s.docs.forEach(d=>{const v=d.data();if(v&&v.id){r[v.id]={h:Number(v.h),a:Number(v.a)};if(v.hh!=null&&v.ha!=null){r[v.id].hh=Number(v.hh);r[v.id].ha=Number(v.ha)}if(v.x)r[v.id].x=v.x;}});results=r;ls.set("mdp-results",results);render()},()=>{})}catch(e){}})();
 }
 </script>
 </body>
