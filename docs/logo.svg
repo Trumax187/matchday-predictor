@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+<defs><clipPath id="b"><circle cx="232" cy="262" r="148"/></clipPath></defs>
+<rect width="512" height="512" rx="112" fill="#0b120e"/>
+<circle cx="232" cy="262" r="148" fill="#f2ee05"/>
+<g clip-path="url(#b)" fill="#0b120e" stroke="#0b120e" stroke-width="9" stroke-linejoin="round">
+<polygon points="232.0,216.0 275.7,247.8 259.0,299.2 205.0,299.2 188.3,247.8"/><polygon points="232.0,180.0 188.3,148.2 205.0,96.8 259.0,96.8 275.7,148.2"/><polygon points="310.0,236.7 326.7,185.2 380.8,185.2 397.5,236.7 353.7,268.4"/><polygon points="280.2,328.3 334.3,328.3 351.0,379.8 307.2,411.6 263.5,379.8"/><polygon points="183.8,328.3 200.5,379.8 156.8,411.6 113.0,379.8 129.7,328.3"/><polygon points="154.0,236.7 110.3,268.4 66.5,236.7 83.2,185.2 137.3,185.2"/><line x1="232.0" y1="216.0" x2="232.0" y2="180.0"/><line x1="275.7" y1="247.8" x2="310.0" y2="236.7"/><line x1="259.0" y1="299.2" x2="280.2" y2="328.3"/><line x1="205.0" y1="299.2" x2="183.8" y2="328.3"/><line x1="188.3" y1="247.8" x2="154.0" y2="236.7"/><line x1="275.7" y1="148.2" x2="326.7" y2="185.2"/><line x1="353.7" y1="268.4" x2="334.3" y2="328.3"/><line x1="263.5" y1="379.8" x2="200.5" y2="379.8"/><line x1="129.7" y1="328.3" x2="110.3" y2="268.4"/><line x1="137.3" y1="185.2" x2="188.3" y2="148.2"/>
+</g>
+<g fill="none" stroke-linecap="round" stroke-linejoin="round">
+<path d="M112,394 L212,318 L280,352 L404,214" stroke="#0b120e" stroke-width="66"/><path d="M350,206 L410,208 L408,268" stroke="#0b120e" stroke-width="66"/>
+<path d="M112,394 L212,318 L280,352 L404,214" stroke="#ffffff" stroke-width="30"/><path d="M350,206 L410,208 L408,268" stroke="#ffffff" stroke-width="30"/>
+</g>
+</svg>

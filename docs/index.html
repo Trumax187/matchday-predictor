@@ -1,0 +1,358 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Matchday Predictor</title>
+<link rel="artifact-thumbnail" href="thumb.png">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#050906">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Matchday">
+<meta name="claude:search" content="A football betting-tips app driven by its own team-rating model. A home grid opens tip categories such as Safe 5 and Big 10 slips, safe singles, over/under, both teams to score, double chance, team goals and half time; each has today's tips and a dated history where every tip is marked won or lost. It also has a slip builder, a value checker against bookmaker odds and honest hit-rate stats. Dark scoreboard look with floodlight yellow.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;800&family=Barlow:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: matchday tipster app, confident but honest
+   IDEA: a floodlit stadium scoreboard; every tip card is a mini scoreboard
+   PICTURE: the category grid on home, then the dated tip cards themselves
+   COLOUR and TYPE: near-black pitch green, chalk white, floodlight yellow, win green, loss red; Barlow Condensed + Barlow
+   LAYOUT: app shell: top bar, content, bottom Today/History switch inside categories */
+:root{color-scheme:dark;--bg:#0b120e;--bar:#050906;--card:#1a221d;--card2:#232d27;--ink:#f1f5f2;--mute:#9aaca1;--line:#2c3830;--acc:#f2ee05;--tip:#b6f24a;--win:#3cc36b;--loss:#ef4b3f}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;overflow-x:clip}
+.c{font-family:"Barlow Condensed",Barlow,sans-serif}
+.wrap{max-width:760px;margin:0 auto;padding:0 14px}
+button,input,select{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.top{position:sticky;top:0;z-index:5;background:var(--bar);border-bottom:1px solid var(--line)}
+.top .wrap{display:flex;align-items:center;gap:10px;min-height:60px}
+.back{width:44px;height:44px;border:0;background:none;cursor:pointer;display:grid;place-items:center}
+.top h1{font:800 26px/1.1 "Barlow Condensed";margin:0;flex:1}
+.top h1 span{color:var(--acc)}
+.live{font-size:12px;color:var(--mute);text-align:right}
+</style>
+<header class="top"><div class="wrap"><button class="back" id="back" aria-label="Back" hidden><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M15 4 7 12l8 8"/></svg></button><img src="icon-192.png" alt="" width="34" height="34" id="logo" style="border-radius:8px"><h1 id="title">Matchday <span>Predictor</span></h1><span class="live" id="live"></span></div></header>
+
+<style>
+.hero{padding:18px 0 6px}
+.hero .big{font:800 clamp(30px,8vw,44px)/1.05 "Barlow Condensed";margin:0}
+.hero .big b{color:var(--acc)}
+.hero p{margin:4px 0 0;color:var(--mute);font-size:15px}
+.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:16px 0}
+.tile{background:var(--card);border:0;border-radius:12px;padding:14px 8px 12px;text-align:center;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:6px;min-height:150px}
+.tile svg{width:40px;height:40px;stroke:var(--ink);fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.tile .nm{font:600 17px/1.15 Barlow}
+.tile .rec{font-size:12px;color:var(--mute)}
+.tile .rec b{color:var(--acc);font-weight:600}
+.tile.hot{background:linear-gradient(160deg,#2b330a,var(--card) 70%)}
+.sec{font:800 20px "Barlow Condensed";margin:18px 0 4px}
+@media(max-width:420px){.grid{gap:8px}.tile{min-height:132px;padding:12px 4px}.tile .nm{font-size:15px}}
+</style>
+<main id="main" class="wrap" aria-live="polite"></main>
+
+<style>
+.banner{background:var(--card);border-radius:12px;padding:12px 14px;margin:14px 0;text-align:center}
+.banner b{color:var(--acc)}
+.banner .n{font:800 30px/1.1 "Barlow Condensed";color:var(--acc)}
+.day{display:flex;align-items:center;gap:12px;margin:20px 4px 10px;font:800 22px "Barlow Condensed"}
+.day::after{content:"";flex:1;height:2px;background:var(--acc)}
+.tag{font:600 12px Barlow;color:var(--bar);background:var(--mute);border-radius:4px;padding:1px 6px}
+.tip{background:var(--card);margin:0 0 12px;border-radius:2px;overflow:hidden}
+.tip .h{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:8px;padding:10px 14px;font:600 17px "Barlow Condensed"}
+.tip .h .lg{text-align:center;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tip .m{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:8px;align-items:center;padding:12px 14px;background:var(--card2);font:800 21px/1.15 "Barlow Condensed"}
+.tip .m .a{text-align:right}
+.tip .m .s{font-size:22px;white-space:nowrap}
+.tip .b{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:stretch;border-top:1px solid var(--line)}
+.tip .lab{padding:10px 14px;text-align:center;color:var(--tip);font:800 19px/1.2 "Barlow Condensed"}
+.tip .lab small{display:block;color:var(--mute);font:600 13px Barlow}
+.odd{background:var(--acc);color:#111;display:grid;place-items:center;min-width:78px;padding:0 10px;font:800 21px "Barlow Condensed"}
+.odd small{display:block;font:600 11px Barlow;text-align:center;line-height:1}
+.ic{width:28px;height:28px}
+.pager{display:flex;justify-content:center;gap:12px;margin:18px 0}
+.pager button{min-height:48px;padding:0 22px;border-radius:24px;border:0;background:#f1eef6;color:#222;font-weight:600;cursor:pointer}
+.pager button:disabled{background:none;color:var(--mute);cursor:default}
+.empty{color:var(--mute);text-align:center;padding:30px 10px}
+.btn{min-height:46px;padding:0 18px;border-radius:10px;border:0;background:var(--acc);color:#111;font-weight:600;cursor:pointer}
+.btn.ghost{background:none;color:var(--ink);border:1px solid var(--line)}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+input[type=number],select{min-height:44px;padding:0 10px;border-radius:8px;border:1px solid var(--line);background:var(--card2);font-size:16px}
+input[type=number]{width:90px}
+.kv{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px;margin:10px 0}
+.kv div{background:var(--card2);border-radius:10px;padding:8px 12px}
+.kv b{display:block;font:800 24px "Barlow Condensed"}
+.kv span{font-size:13px;color:var(--mute)}
+.panel{background:var(--card);border-radius:12px;padding:14px;margin:12px 0}
+.note{font-size:13px;color:var(--mute);margin:8px 0}
+.ok{color:var(--win)}.bad{color:var(--loss)}
+.mk{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
+.mk:last-child{border:0}
+.mk small{display:block;color:var(--mute);font-size:13px}
+.mk .p{font:800 20px "Barlow Condensed";text-align:right}
+.mk .p small{text-align:right}
+.add{min-width:44px;min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--card2);cursor:pointer;font-weight:800;font-size:20px}
+.add[aria-pressed=true]{background:var(--acc);color:#111;border-color:var(--acc)}
+.meter{height:10px;border-radius:5px;background:var(--card2);overflow:hidden;margin:6px 0}
+.meter i{display:block;height:100%;background:var(--acc)}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th,td{padding:8px 6px;border-bottom:1px solid var(--line);text-align:left}
+td.r,th.r{text-align:right;white-space:nowrap}
+</style>
+
+<style>
+.foot{position:sticky;bottom:0;background:var(--bar);border-top:1px solid var(--line)}
+.foot .wrap{display:grid;grid-template-columns:1fr 1fr}
+.foot button{min-height:58px;border:0;background:none;font:800 19px "Barlow Condensed";letter-spacing:.02em;color:var(--mute);cursor:pointer}
+.foot button[aria-pressed=true]{color:var(--ink)}
+.small{font-size:13px;color:var(--mute);padding:16px 0 24px}
+</style>
+<nav class="foot" id="foot" hidden><div class="wrap"><button id="fToday" aria-pressed="true">TODAY TIPS</button><button id="fHist" aria-pressed="false">VIEW HISTORY</button></div></nav>
+<p class="wrap small">Probabilities, not guarantees. No tip is ever "fixed" or certain. Bet only what you can afford to lose.</p>
+
+<script>
+{
+/* ---------- model ---------- */
+const N=10,fact=[1];for(let i=1;i<=N;i++)fact[i]=fact[i-1]*i;
+const pois=(l,k)=>Math.exp(-l)*l**k/fact[k];
+let CAL={rho:0,groups:{}};
+function matrix(lh,la){const g=[];for(let i=0;i<=N;i++){g[i]=[];for(let j=0;j<=N;j++)g[i][j]=pois(lh,i)*pois(la,j)}const r=CAL.rho||0;if(r){g[0][0]*=Math.max(0,1-lh*la*r);g[0][1]*=1+lh*r;g[1][0]*=1+la*r;g[1][1]*=1-r}return g}
+const GRP={"Result":"res","Double chance":"dc","Goals":"goals","BTTS":"btts","Team goals":"team","Half time":"half"};
+function calib(x){const ab=CAL.groups&&CAL.groups[GRP[x.c]];if(!ab)return x.p;const p=Math.min(.9999,Math.max(.0001,x.p)),z=ab[0]*Math.log(p/(1-p))+ab[1];return 1/(1+Math.exp(-z))}
+function stats(g){const s={H:0,D:0,A:0,o15:0,o25:0,u35:0,btts:0,h0:0,h1:0,a0:0,a1:0,tot:0};for(let i=0;i<=N;i++)for(let j=0;j<=N;j++){const v=g[i][j],t=i+j;s.tot+=v;if(i>j)s.H+=v;else if(i==j)s.D+=v;else s.A+=v;if(t>1)s.o15+=v;if(t>2)s.o25+=v;if(t<4)s.u35+=v;if(i&&j)s.btts+=v;if(i==0)s.h0+=v;if(i<=1)s.h1+=v;if(j==0)s.a0+=v;if(j<=1)s.a1+=v}for(const k in s)if(k!="tot")s[k]/=s.tot;return s}
+const fitCache={};
+function fit(p){const key=p.join();if(fitCache[key])return fitCache[key];const ph=p[0]/100,pa=p[2]/100;let best=[1.3,1.1],err=9;for(let lh=.2;lh<=3.6;lh+=.05)for(let la=.2;la<=3.6;la+=.05){const s=stats(matrix(lh,la));const e=(s.H-ph)**2+(s.A-pa)**2;if(e<err){err=e;best=[lh,la]}}return fitCache[key]=best}
+const FT={"1":(h,a)=>h>a,"X":(h,a)=>h==a,"2":(h,a)=>a>h,"1X":(h,a)=>h>=a,"X2":(h,a)=>a>=h,"12":(h,a)=>h!=a,O15:(h,a)=>h+a>1,O25:(h,a)=>h+a>2,U25:(h,a)=>h+a<3,U35:(h,a)=>h+a<4,BTTS:(h,a)=>h>0&&a>0,NB:(h,a)=>!(h>0&&a>0),HS:(h,a)=>h>0,HN:(h,a)=>h==0,H15:(h,a)=>h>1,AS:(h,a)=>a>0,AN:(h,a)=>a==0,A15:(h,a)=>a>1};
+const HTF={HT00:(h,a)=>h+a==0,HTG:(h,a)=>h+a>0,HTU15:(h,a)=>h+a<2,HTX:(h,a)=>h==a};
+function hit(k,r){if(!r)return null;if(FT[k])return FT[k](r.h,r.a);if(HTF[k])return r.hh==null||r.ha==null?null:HTF[k](r.hh,r.ha);return null}
+function half(lh,la){const f=.45,h=lh*f,a=la*f,t=h+a,e=Math.exp(-t);let dr=0;for(let k=0;k<=8;k++)dr+=pois(h,k)*pois(a,k);
+return[{k:"HT00",c:"Half time",lab:"0–0 at half time",p:e},{k:"HTG",c:"Half time",lab:"Goal in the first half",p:1-e},{k:"HTU15",c:"Half time",lab:"Under 1.5 goals at half time",p:e*(1+t)},{k:"HTX",c:"Half time",lab:"Draw at half time",p:dr}]}
+const own=m=>m.lh>0&&m.la>0&&!m.low;
+function analyse(m){if(m._a)return m._a;const[lh,la]=own(m)?[m.lh,m.la]:fit(m.p),g=matrix(lh,la),s=stats(g);
+const mk=[{k:"1",c:"Result",lab:m.h+" wins",p:s.H},{k:"X",c:"Result",lab:"Draw",p:s.D},{k:"2",c:"Result",lab:m.a+" wins",p:s.A},
+{k:"1X",c:"Double chance",lab:m.h+" wins or draw",p:s.H+s.D},{k:"X2",c:"Double chance",lab:m.a+" wins or draw",p:s.A+s.D},{k:"12",c:"Double chance",lab:"No draw",p:s.H+s.A},
+{k:"O15",c:"Goals",lab:"Over 1.5 goals",p:s.o15},{k:"O25",c:"Goals",lab:"Over 2.5 goals",p:s.o25},{k:"U25",c:"Goals",lab:"Under 2.5 goals",p:1-s.o25},{k:"U35",c:"Goals",lab:"Under 3.5 goals",p:s.u35},
+{k:"BTTS",c:"BTTS",lab:"Both teams score: yes",p:s.btts},{k:"NB",c:"BTTS",lab:"Both teams score: no",p:1-s.btts},
+{k:"HS",c:"Team goals",lab:m.h+" to score",p:1-s.h0},{k:"H15",c:"Team goals",lab:m.h+" over 1.5 goals",p:1-s.h1},{k:"HN",c:"Team goals",lab:m.h+" won't score",p:s.h0},
+{k:"AS",c:"Team goals",lab:m.a+" to score",p:1-s.a0},{k:"A15",c:"Team goals",lab:m.a+" over 1.5 goals",p:1-s.a1},{k:"AN",c:"Team goals",lab:m.a+" won't score",p:s.a0},
+...half(lh,la)];
+if(CAL.keys){const K=CAL.keys,c=k=>{const x=mk.find(y=>y.k==k);if(!x)return null;const ab=K[k];if(!ab)return x.p;const p=Math.min(.9999,Math.max(.0001,x.p));return 1/(1+Math.exp(-(ab[0]*Math.log(p/(1-p))+ab[1])))};
+let a=c("1"),b=c("X"),d=c("2");const t=a+b+d;a/=t;b/=t;d/=t;const V={"1":a,"X":b,"2":d,"1X":a+b,"X2":d+b,"12":a+d,O15:c("O15"),O25:c("O25"),U35:c("U35"),BTTS:c("BTTS"),HS:c("HS"),AS:c("AS"),H15:c("H15"),A15:c("A15"),HT00:c("HT00"),HTU15:c("HTU15"),HTX:c("HTX")};
+V.U25=1-V.O25;V.NB=1-V.BTTS;V.HN=1-V.HS;V.AN=1-V.AS;V.HTG=1-V.HT00;mk.forEach(x=>{if(V[x.k]!=null)x.p=V[x.k]})}else mk.forEach(x=>x.p=calib(x));
+mk.forEach(x=>x.p=Math.min(.995,Math.max(.005,x.p)));
+const sc=[];for(let i=0;i<=5;i++)for(let j=0;j<=5;j++)sc.push({s:i+"–"+j,v:g[i][j]/s.tot});sc.sort((x,y)=>y.v-x.v);
+return m._a={s,mk,sc,lh,la}}
+
+/* ---------- helpers ---------- */
+const esc=v=>String(v).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const pc=x=>Math.round(x*100)+"%";const fo=p=>(1/p).toFixed(2);const $=id=>document.getElementById(id);
+const todayStr=()=>{const d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")};
+const dmy=d=>{const[y,m,da]=d.split("-");return da+"."+m+"."+y};
+const ls={get(k,d){try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+const ICON={win:'<svg class="ic" viewBox="0 0 28 28"><circle cx="14" cy="14" r="13" fill="#3cc36b"/><path d="m8 14.5 4 4 8-9" stroke="#1a221d" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+loss:'<svg class="ic" viewBox="0 0 28 28"><circle cx="14" cy="14" r="13" fill="#ef4b3f"/><path d="m9 9 10 10M19 9 9 19" stroke="#1a221d" stroke-width="3" stroke-linecap="round"/></svg>',
+wait:'<svg class="ic" viewBox="0 0 28 28" fill="none" stroke="#f1f5f2" stroke-width="2.4" stroke-linecap="round"><circle cx="14" cy="14" r="12"/><path d="M14 7v7l5 3"/></svg>',
+none:'<svg class="ic" viewBox="0 0 28 28" fill="none" stroke="#9aaca1" stroke-width="2.4" stroke-linecap="round"><circle cx="14" cy="14" r="12"/><path d="M9 14h10"/></svg>'};
+const ico=v=>v===true?ICON.win:v===false?ICON.loss:ICON.wait;
+const lab=v=>v===true?"Won":v===false?"Lost":"Not played yet";
+
+/* ---------- state ---------- */
+const FALLBACK=[{date:"2026-12-09",matches:[]}];
+let days=FALLBACK,results=ls.get("mdp-results",{}),db=null,live=false;
+let view=location.hash.slice(1)||"home",mode="today",page=0,openM=new Set();
+let STATUS=null;
+let bets=ls.get("mdp-bets",[]),uid=null,betDraft={desc:"",odds:"",stake:"5"};
+let slip=ls.get("mdp-slip",[]),bank=ls.get("mdp-bank",""),slipOdds=ls.get("mdp-slipodds",{odds:"",stake:"10"}),vSel={mid:"",k:"1",odds:""};
+const T=()=>todayStr();
+const todayDay=()=>days.find(d=>d.date==T())||null;
+const pastDays=()=>days.filter(d=>d.date<T()).sort((a,b)=>b.date.localeCompare(a.date));
+const findM=id=>{for(const d of days){const m=d.matches.find(x=>x.id==id);if(m)return m}};
+const byTime=(a,b)=>(a.m.t||"").localeCompare(b.m.t||"");
+
+/* ---------- categories ---------- */
+const OI={"1":0,"X":1,"2":2};
+function devig(a){if(!a)return null;const v=a.map(x=>1/x),t=v.reduce((p,q)=>p+q,0);return v.map(x=>x/t)}
+function pinP(m,k,src){const o=src||m.od;if(!o)return null;if(k in OI){const d=devig(o.pin);return d?d[OI[k]]:null}if(k=="O25"||k=="U25"){const d=devig(o.ou&&o.ou.pin);return d?d[k=="O25"?0:1]:null}return null}
+function bookOdds(m,k){const o=m.od;if(!o)return null;let x1=null,best=null,bk="";if(k in OI){x1=o.x1&&o.x1[OI[k]];best=o.best&&o.best[OI[k]];bk=o.bestbk[OI[k]]||""}else if(o.ou&&(k=="O25"||k=="U25")){const i=k=="O25"?0:1;x1=o.ou.x1&&o.ou.x1[i];best=o.ou.best&&o.ou.best[i]}
+return x1?{odds:x1,bk:"1xBet",best,bestbk:bk}:best?{odds:best,bk:bk||"best price",best,bestbk:bk}:null}
+function stakeFor(p,odds){const b=parseFloat(bank)||50,f=(p*odds-1)/(odds-1);return Math.min(5,Math.max(1,Math.round(b*f/4)))}
+function valueTips(d){if(!d)return[];const out=[];d.matches.forEach(m=>{if(!m.od)return;const A=analyse(m);let top=null;["1","X","2","O25","U25"].forEach(k=>{const t=A.mk.find(x=>x.k==k),b=bookOdds(m,k);if(!t||!b)return;const pp=pinP(m,k);if(pp==null||Math.abs(t.p-pp)>.12)return;const cons=(t.p+pp)/2,ev=cons*b.odds-1;if(ev<.03||cons<.3)return;
+const agree=pp!=null&&t.p*b.odds>1&&pp*b.odds>1;const pc2=m.odc?pinP(m,k,m.odc):null;const v={...t,mp:t.p,pp,p:cons,odds:b.odds,bk:b.bk,best:b.best,bestbk:b.bestbk,ev,agree,stake:stakeFor(cons,b.odds),clv:pc2!=null?b.odds*pc2-1:null,clvAt:m.odc?m.odc.at:""};if(!top||v.ev>top.ev)top=v});if(top)out.push({m,t:top})});return out.sort((a,b)=>b.t.ev-a.t.ev)}
+function vbCLV(){let s=0,n=0,pos=0;pastDays().concat(todayDay()?[todayDay()]:[]).filter(d=>!d.bt).forEach(d=>valueTips(d).forEach(x=>{if(x.t.clv==null)return;n++;s+=x.t.clv;if(x.t.clv>0)pos++}));return{n,avg:n?s/n:0,pos}}
+function vbProfit(maxDays){let pl=0,n=0;pastDays().filter(d=>!d.bt).slice(0,maxDays||99).forEach(d=>valueTips(d).forEach(x=>{const v=hit(x.t.k,results[x.m.id]);if(v===null)return;n++;pl+=v?5*(x.t.odds-1):-5}));return{pl,n}}
+function bestPer(ms,f){return ms.map(m=>{const o=analyse(m).mk.filter(f).sort((a,b)=>b.p-a.p);return o.length?{m,t:o[0]}:null}).filter(Boolean)}
+function build(ms,n,cap,f){const c=bestPer(ms,f||(x=>x.p<=cap&&x.p>=.55));c.sort((a,b)=>b.t.p-a.t.p);return c.slice(0,n).sort(byTime)}
+const ICONS={
+s5:'<svg viewBox="0 0 40 40"><path d="M14 18v16H8V18zM14 32c4 2 13 2 17 1 2-.5 3-2 2.6-3.5 1.4-.6 2-2.4 1-3.6 1.2-.8 1.4-2.6.2-3.6 1-1 .8-3-1.3-3.3H24c1-3 1.2-7-.6-9-1.4-1.5-3.2-.6-3.2 1 0 3-2.5 6.5-6.2 9"/></svg>',
+b10:'<svg viewBox="0 0 40 40"><rect x="6" y="9" width="28" height="25" rx="4"/><path d="M13 5v7M27 5v7"/><text x="20" y="28" font-size="11" text-anchor="middle" stroke-width="1.2" font-family="Barlow">10+</text></svg>',
+sg:'<svg viewBox="0 0 40 40"><path d="M20 4 34 9v10c0 8-6 14-14 17C12 33 6 27 6 19V9z"/><path d="m14 20 4 4 8-9"/></svg>',
+ou:'<svg viewBox="0 0 40 40"><path d="M6 11h12M12 5v12M24 29h12M8 34 32 6"/></svg>',
+bt:'<svg viewBox="0 0 40 40"><circle cx="14" cy="20" r="9"/><circle cx="26" cy="20" r="9"/></svg>',
+dc:'<svg viewBox="0 0 40 40"><rect x="5" y="10" width="20" height="22" rx="3"/><path d="M11 10V7a2 2 0 0 1 2-2h18a2 2 0 0 1 2 2v19a2 2 0 0 1-2 2h-6"/></svg>',
+tg:'<svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="14"/><path d="m20 12 6 4-2 7h-8l-2-7z"/></svg>',
+ht:'<svg viewBox="0 0 40 40"><circle cx="20" cy="21" r="14"/><path d="M20 7v14h14"/></svg>',
+dw:'<svg viewBox="0 0 40 40"><path d="M12 6h16v7a8 8 0 0 1-16 0zM12 9H6v2a6 6 0 0 0 6 6M28 9h6v2a6 6 0 0 1-6 6M20 21v6M14 34h12M16 27h8v7h-8z"/></svg>',
+bk:'<svg viewBox="0 0 40 40"><path d="M6 30h28M10 30V20M17 30V14M24 30V18M31 30V9"/><path d="M8 12l8-5 6 4 10-6"/></svg>',
+vb:'<svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="14"/><path d="M15 25l10-10M15.5 15.5h.01M24.5 24.5h.01"/></svg>',
+mt:'<svg viewBox="0 0 40 40"><rect x="5" y="8" width="30" height="24" rx="2"/><path d="M20 8v24M5 15h5v10H5M35 15h-5v10h5"/><circle cx="20" cy="20" r="3.5"/></svg>',
+sl:'<svg viewBox="0 0 40 40"><rect x="7" y="5" width="26" height="30" rx="3"/><path d="M13 13h14M13 20h14M13 27h8"/></svg>',
+vc:'<svg viewBox="0 0 40 40"><path d="M8 32 16 22l6 5 10-15"/><path d="M26 12h6v6"/></svg>',
+st:'<svg viewBox="0 0 40 40"><path d="M8 33V20M16 33V12M24 33V17M32 33V7"/></svg>'};
+const CATS=[
+{k:"safe5",t:"Safe 5",i:"s5",d:"Today's 5 strongest tips as one slip.",slip:[5,.87,.05],hot:1},
+{k:"wins3",t:"3 Direct wins",i:"dw",d:"The 3 teams the model most expects to win outright. No draw cover, so it pays more than Safe 5 legs but each pick is riskier.",slip:[3,1,.03],f:x=>(x.k=="1"||x.k=="2")&&x.p>=.45,hot:1},
+{k:"big10",t:"Big 10",i:"b10",d:"A longer slip for a bigger payout. Riskier: stake small.",slip:[10,.8,.01]},
+{k:"value",t:"Value bets",i:"vb",d:"Bets where the bookmaker pays more than it should. We blend our model with Pinnacle, the sharpest bookmaker, into one fair chance and compare it with 1xBet's odds (or the best price we found). Games where the two disagree by more than 12 points are skipped. EV is the expected profit per bet, and ✓✓ means our model and Pinnacle both see value.",vb:1,hot:1},
+{k:"singles",t:"Safe singles",i:"sg",d:"One tip per game, rated 72–90%.",f:x=>x.p>=.72&&x.p<=.9},
+{k:"goals",t:"Over / Under",i:"ou",d:"Match goals tips rated 60% or more.",f:x=>x.c=="Goals"&&x.p>=.6&&x.p<=.92},
+{k:"btts",t:"Both teams score",i:"bt",d:"Yes or no, when the model leans 55% or more.",f:x=>x.c=="BTTS"&&x.p>=.55},
+{k:"dc",t:"Double chance",i:"dc",d:"Win or draw tips rated 60–90%.",f:x=>x.c=="Double chance"&&x.p>=.6&&x.p<=.9},
+{k:"team",t:"Team goals",i:"tg",d:"Will a team score, or score 2+?",f:x=>x.c=="Team goals"&&x.p>=.6&&x.p<=.9},
+{k:"half",t:"Half time",i:"ht",d:"First-half tips rated 55–90%.",f:x=>x.c=="Half time"&&x.p>=.55&&x.p<=.9}];
+const catOf=k=>CATS.find(c=>c.k==k);
+function tipsFor(c,d){if(!d)return[];if(c.vb)return valueTips(d);return c.slip?build(d.matches,c.slip[0],c.slip[1],c.f):bestPer(d.matches,c.f).sort(byTime)}
+function record(c,maxDays,bt){const ds=pastDays().filter(d=>!!d.bt==!!bt).slice(0,maxDays||99);let w=0,n=0;
+ds.forEach(d=>{const t=tipsFor(c,d);if(!t.length)return;const v=t.map(x=>hit(x.t.k,results[x.m.id]));
+if(c.slip){if(v.some(x=>x===false)){n++}else if(v.every(x=>x===true)){n++;w++}}else v.forEach(x=>{if(x===null)return;n++;if(x)w++})});return{w,n}}
+
+/* ---------- rendering ---------- */
+function tipCard(x,showPct){const r=results[x.m.id],v=hit(x.t.k,r);
+return `<article class="tip"><div class="h"><span>${esc(x.m.t)}</span><span class="lg">${esc(x.m.lg)}</span><span title="${lab(r?v:null)}" aria-label="${lab(r?v:null)}">${r?(v===null?ICON.none:ico(v)):ICON.wait}</span></div>
+<div class="m"><span>${esc(x.m.h)}</span><span class="s">${r?r.h+"-"+r.a:"0-0"}</span><span class="a">${esc(x.m.a)}</span></div>
+${x.t.odds?`<div class="b"><div class="lab">${x.t.agree?"✓✓ ":""}${esc(x.t.lab)}<small>Our model ${pc(x.t.mp)}${x.t.pp!=null?" · Pinnacle "+pc(x.t.pp):""} · EV <b style="color:var(--win)">+${Math.round(x.t.ev*100)}%</b> · stake K${x.t.stake}${x.t.clv!=null?` · <b style="color:${x.t.clv>=0?"var(--win)":"var(--loss)"}">CLV ${x.t.clv>=0?"+":""}${Math.round(x.t.clv*100)}%</b>${x.t.clvAt?" ("+esc(x.t.clvAt)+")":""}`:""}${x.t.best&&x.t.best>x.t.odds+.005?` · best ${x.t.best.toFixed(2)} at ${esc(x.t.bestbk)}`:""}</small></div><div class="odd"><span>${x.t.odds.toFixed(2)}<small>${esc(x.t.bk)}</small></span></div></div></article>`:`<div class="b"><div class="lab">${esc(x.t.lab)}<small>Model ${pc(x.t.p)}${r&&r.hh!=null?" · HT "+r.hh+"-"+r.ha:""}</small></div><div class="odd"><span>${fo(x.t.p)}<small>fair odds</small></span></div></div></article>`}`}
+function slipBanner(c,list){if(!list.length)return"";const P=list.reduce((a,x)=>a*x.t.p,1),b=parseFloat(bank),st=b>0?Math.max(1,Math.round(b*c.slip[2])):0;
+const weak=list.some(x=>x.t.p<.6)&&c.k=="wins3";
+return `<div class="banner">${weak?'<p class="note" style="color:#f0a35a;margin-top:0">Weak day: at least one pick is under 60%, so there are no strong favourites. Skip it or stake very small.</p>':""}<div class="n">${(P*100).toFixed(0)}%</div>chance all ${list.length} win · total fair odds <b>${(1/P).toFixed(2)}</b>${st?` · stake <b>K${st}</b>`:""}<div class="meter"><i style="width:${P*100}%"></i></div><span class="note">Wins about 1 day in ${Math.max(1,Math.round(1/P))}. Only take it if your bookmaker pays more than ${(1/P).toFixed(2)}.</span></div>`}
+function recBanner(c){if(c.vb){const v=vbProfit(30);if(!v.n){const cl=vbCLV();return `<div class="banner">Value bets start with the first games that have odds. Each one is graded every morning, at K5 a bet.${cl.n?` So far: average CLV <b>${cl.avg>=0?"+":""}${(cl.avg*100).toFixed(1)}%</b> on ${cl.n} bets.`:""}</div>`}const cl=vbCLV();return `<div class="banner">Last 30 days: <b>${record(c,30).w} of ${v.n}</b> won · <b style="color:${v.pl>=0?"var(--win)":"var(--loss)"}">${money(v.pl)}</b> at K5 a bet.${cl.n?` Average CLV <b>${cl.avg>=0?"+":""}${(cl.avg*100).toFixed(1)}%</b> (${cl.pos}/${cl.n} beat the closing price).`:""} Value bets win less often but pay more; judge them by profit and CLV, not hit rate.</div>`}
+const r=record(c,30);if(!r.n)return `<div class="banner">Live record starts with today's tips (9 Dec). Results are checked automatically every morning.</div>`;
+return `<div class="banner">Last 30 days: <b>${r.w} of ${r.n}</b> ${c.slip?"slips won":"tips won"} (${pc(r.w/r.n)}). Every loss is shown.</div>`}
+function dayBlock(c,d){const list=tipsFor(c,d);return `<div class="day">${dmy(d.date)}${d.bt?'<span class="tag">test run</span>':""}</div>${list.length?list.map(x=>tipCard(x)).join(""):'<p class="empty">No tips in this category on this day.</p>'}`}
+function catView(c){
+if(mode=="today"){const d=todayDay();const list=tipsFor(c,d);
+return `<p class="note" style="margin-top:14px">${esc(c.d)}</p>${c.slip?slipBanner(c,list):recBanner(c)}${c.vb&&d&&!d.matches.some(m=>m.od)?'<p class="empty">No bookmaker odds loaded for today yet.</p>':""}${d?dayBlock(c,d):'<p class="empty">Today\'s tips load at about 07:45 each morning.</p>'}${c.slip&&list.length?`<div class="row" style="justify-content:center"><button class="btn" data-copy="${c.k}">Put on my slip</button></div>`:""}`}
+const ds=pastDays().filter(d=>!d.bt),bts=pastDays().filter(d=>d.bt),per=3,pages=Math.max(1,Math.ceil(ds.length/per));page=Math.min(page,pages-1);const tr=record(c,99,true);
+return `${recBanner(c)}${ds.length?ds.slice(page*per,page*per+per).map(d=>dayBlock(c,d)).join("")+`<div class="pager"><button data-pg="-1" ${page==0?"disabled":""}>‹ Prev page</button><button data-pg="1" ${page>=pages-1?"disabled":""}>Next page ›</button></div>`:'<p class="empty">No live history yet. Tomorrow morning this shows how today\'s tips did.</p>'}
+${bts.length?`<details class="panel"><summary style="cursor:pointer;min-height:44px;display:flex;align-items:center"><b>Test runs before launch (${dmy(bts[bts.length-1].date)}–${dmy(bts[0].date)})${tr.n?` · ${tr.w}/${tr.n} won`:""}</b></summary><p class="note">Not real tips. Before launching, we asked the model to predict these past games using only data from before each day, then checked its answers against the real scores. It shows how the model would have done.</p>${bts.map(d=>dayBlock(c,d)).join("")}</details>`:""}`}
+function home(){const d=todayDay(),s5=catOf("safe5"),r=record(s5,30),list=tipsFor(s5,d),P=list.reduce((a,x)=>a*x.t.p,1);
+const tile=(k,t,i,rec,hot)=>`<button class="tile${hot?" hot":""}" data-go="${k}">${ICONS[i]}<span class="nm">${t}</span><span class="rec">${rec}</span></button>`;
+const st=STATUS?`<div class="banner" style="text-align:left;font-size:14px">${STATUS.ok===false?'<b style="color:var(--loss)">⚠ Morning update had problems</b><br>':""}Updated ${esc(STATUS.day||"")} ${esc(STATUS.at||"")} · ${+STATUS.games||0} games · odds on ${+STATUS.withOdds||0}${STATUS.credits!=null?` · ${+STATUS.credits} odds credits left`:""}${Array.isArray(STATUS.problems)&&STATUS.problems.length?`<br><span class="note">${STATUS.problems.slice(0,5).map(x=>esc(String(x).slice(0,140))).join("<br>")}</span>`:""}</div>`:"";
+return `${st}<div class="hero"><p class="big">${d?`Today: <b>${d.matches.length}</b> games`:"Tips load each morning"}</p><p>${list.length?`Safe 5 has a <b style="color:var(--acc)">${pc(P)}</b> chance to win today.`:""} Safe 5 record: ${r.n?`${r.w}/${r.n} days won`:"starts today"}.</p></div>
+<div class="grid">${CATS.map(c=>{const rr=record(c,30);return tile(c.k,c.t,c.i,rr.n?`<b>${rr.w}/${rr.n}</b> won`:`${tipsFor(c,d).length} today`,c.hot)}).join("")}</div>
+<p class="sec">Tools</p><div class="grid">${tile("matches","All matches","mt",(d?d.matches.length:0)+" today")}${tile("slip","My slip","sl",slip.length+" picks")}${tile("value","Value checker","vc","vs your odds")}${tile("bets","My bets","bk",(()=>{const S=betsSummary();return S.w+S.l?`<b>${money(S.pl,0)}</b> so far`:"track your K50"})())}${tile("stats","Stats","st","honest record")}</div>`}
+
+function mkRow(m,x,showMatch){const on=slip.some(s=>s.id==m.id&&s.k==x.k);return `<div class="mk"><span>${esc(x.lab)}<small>${showMatch?esc(m.h+" v "+m.a)+" · ":""}${esc(x.c)}</small></span><span class="p">${pc(x.p)}<small>fair ${fo(x.p)}</small></span><button class="add" data-add="${esc(m.id)}|${x.k}" aria-pressed="${on}" aria-label="Add to slip">${on?"✓":"+"}</button></div>`}
+function matchesView(){const d=todayDay();if(!d)return '<p class="empty">No games loaded for today yet.</p>';
+return `<p class="note" style="margin-top:14px">Every market for every game. Tap a game to open it; tap + to add a tip to your slip.</p>`+[...d.matches].sort((a,b)=>a.t.localeCompare(b.t)).map(m=>{const A=analyse(m),s=A.s,o=openM.has(m.id),r=results[m.id];
+const src=(own(m)?`Own model`:`Not enough data: market numbers`)+(m.od&&m.od.pin?` · Pinnacle ${m.od.pin.map(x=>x.toFixed(2)).join(" / ")}`:"")+(m.od&&m.od.x1?` · 1xBet ${m.od.x1.map(x=>x.toFixed(2)).join(" / ")}`:"");
+return `<article class="tip"><button class="h" style="width:100%;border:0;background:none;cursor:pointer" data-open="${esc(m.id)}" aria-expanded="${o}"><span>${esc(m.t)}</span><span class="lg">${esc(m.lg)}</span><span>${o?"▲":"▼"}</span></button>
+<div class="m"><span>${esc(m.h)}</span><span class="s">${r?r.h+"-"+r.a:A.sc[0].s}</span><span class="a">${esc(m.a)}</span></div>
+<div class="panel" style="margin:0;border-radius:0"><div class="row" style="justify-content:space-between"><span>${esc(m.h)} ${pc(s.H)}</span><span>Draw ${pc(s.D)}</span><span>${esc(m.a)} ${pc(s.A)}</span></div><p class="note" style="margin-bottom:0">${src}${r?"":" · most likely score "+A.sc[0].s}</p>
+${o?A.mk.map(x=>mkRow(m,x)).join(""):""}</div></article>`}).join("")}
+function slipView(){if(!slip.length)return '<div class="panel"><p class="empty">Your slip is empty. Add tips with + on All matches, or use "Put on my slip" in Safe 5 or Big 10.</p></div>';
+const legs=slip.map(x=>{const m=findM(x.id);return m?{m,t:analyse(m).mk.find(y=>y.k==x.k)}:null}).filter(x=>x&&x.t);
+const LO=slipOdds.legs||{},lo=legs.map(l=>parseFloat(LO[l.m.id+"|"+l.t.k])),allLeg=lo.every(x=>x>1);
+const P=legs.reduce((a,l)=>a*l.t.p,1),od=allLeg?lo.reduce((a,x)=>a*x,1):parseFloat(slipOdds.odds),st=parseFloat(slipOdds.stake)||0;let ev="";
+if(od>1){const e=P*od-1;ev=`<div class="kv"><div><b>K${(st*od).toFixed(2)}</b><span>pays if it wins</span></div><div><b class="${e>=0?"ok":"bad"}">${(()=>{const v=Math.round(e*100);return (v>0?"+":"")+(v||0)+"%"})()}</b><span>expected profit</span></div></div><p class="c ${e>=.05?"ok":e<-.05?"bad":""}" style="font-size:24px;font-weight:800;margin:4px 0">${e>=.05?"Good value":e<-.05?"Bad value: odds too short":"Roughly fair"}</p>`}
+return `<div class="panel"><span class="note">Chance the whole slip wins</span><div class="c" style="font-size:52px;font-weight:800;line-height:1;color:var(--acc)">${(P*100).toFixed(P<.1?1:0)}%</div><div class="meter"><i style="width:${P*100}%"></i></div><p class="note">About 1 win in ${Math.max(1,Math.round(1/P))}. Fair total odds ${(1/P).toFixed(2)}.</p>
+${legs.map((l,i)=>mkRow(l.m,l.t,true)+`<div class="row" style="padding:0 0 10px"><label>Bookmaker odds for this pick <input type="number" step="0.01" min="1" data-leg="${esc(l.m.id+"|"+l.t.k)}" value="${lo[i]>1?lo[i]:""}" inputmode="decimal"></label>${lo[i]>1?(()=>{const e=lo[i]*l.t.p-1;return e>=.02?`<span class="ok">✓ value (fair ${fo(l.t.p)})</span>`:e<=-.02?`<span class="bad">✗ too short (fair ${fo(l.t.p)})</span>`:`<span>≈ fair price, no edge (fair ${fo(l.t.p)})</span>`})():""}</div>`).join("")}
+<p class="sec">Check your bookmaker's offer</p><p class="note">Type each pick's odds above and the app multiplies them for you. Or type the slip's total odds, as shown on your betting slip.</p><div class="row"><label>Total odds <input type="number" step="0.01" min="1" id="sOdds" value="${allLeg?od.toFixed(2):esc(slipOdds.odds)}" ${allLeg?"readonly":""} inputmode="decimal"></label><label>Stake K <input type="number" min="0" id="sStake" value="${esc(slipOdds.stake)}" inputmode="decimal"></label></div>${ev}
+<div class="row" style="margin-top:12px"><button class="btn" id="sSave" ${od>1?"":"disabled"}>Save as my bet (K${esc(slipOdds.stake||5)} at ${od>1?od.toFixed(2):"…"})</button><button class="btn ghost" id="sClear">Clear slip</button></div>${od>1?"":`<p class="note">Enter the odds above to save this slip as a bet.</p>`}</div>
+<div class="panel"><label class="row"><span>My bankroll (K)</span><input type="number" min="0" id="bank" value="${esc(bank)}" inputmode="decimal"></label><p class="note">Safe 5 suggests 5% of your bankroll and Big 10 suggests 1%. Never double up after a loss.</p></div>`}
+function valueView(){const d=todayDay();const ms=d?d.matches:[];if(!ms.length)return '<p class="empty">No games loaded for today yet.</p>';if(!ms.some(m=>m.id==vSel.mid))vSel.mid=ms[0].id;
+const m=findM(vSel.mid),A=analyse(m),t=A.mk.find(x=>x.k==vSel.k)||A.mk[0],od=parseFloat(vSel.odds);let out="";
+if(od>1){const e=t.p*od-1;out=`<div class="kv"><div><b>${pc(1/od)}</b><span>bookmaker's chance</span></div><div><b>${pc(t.p)}</b><span>our model</span></div><div><b class="${e>=0?"ok":"bad"}">${(()=>{const v=Math.round(e*100);return (v>0?"+":"")+(v||0)+"%"})()}</b><span>edge</span></div></div><p class="c ${e>=.05?"ok":e<-.05?"bad":""}" style="font-size:24px;font-weight:800">${e>=.05?"Value bet":e<-.05?"Avoid: odds too short":"Fair price"}</p>`}
+return `<p class="note" style="margin-top:14px">Type the odds your bookmaker (Betway, 1xBet, BetPower…) offers. Bigger than our fair odds means value.</p><div class="panel"><div class="row"><select id="vM" aria-label="Match">${ms.map(x=>`<option value="${esc(x.id)}"${x.id==vSel.mid?" selected":""}>${esc(x.h+" v "+x.a)}</option>`).join("")}</select><select id="vK" aria-label="Tip">${A.mk.map(x=>`<option value="${x.k}"${x.k==t.k?" selected":""}>${esc(x.lab)}</option>`).join("")}</select><label>Odds <input type="number" step="0.01" min="1" id="vO" value="${esc(vSel.odds)}" inputmode="decimal"></label></div><p class="note">Fair odds: <b>${fo(t.p)}</b> (${pc(t.p)})</p>${out}</div>`}
+function statsView(){const rows=CATS.map(c=>{const a=record(c,7),b=record(c,30),z=record(c,999),t=record(c,999,true);const f=r=>r.n?`${r.w}/${r.n} <span class="note">${pc(r.w/r.n)}</span>`:"–";return `<tr><td>${c.t}</td><td class="r">${f(a)}</td><td class="r">${f(b)}</td><td class="r">${f(z)}</td><td class="r">${f(t)}</td></tr>`}).join("");
+return `<p class="note" style="margin-top:14px">Every tip the app made, graded automatically from real scores. Slips count whole days won. Live counts start with the tips made on 9 December. The test run column is a check done before launch: the model predicted 4–8 December using only data from before each day.</p><div class="panel" style="overflow-x:auto"><table><thead><tr><th>Category</th><th class="r">7 days</th><th class="r">30 days</th><th class="r">All live</th><th class="r">Test run</th></tr></thead><tbody>${rows}</tbody></table></div>
+${(()=>{const cl=vbCLV(),v=vbProfit(999);return `<div class="panel"><p class="sec" style="margin-top:0">Value bets</p><p class="note">Profit at K5 a bet: <b>${money(v.pl)}</b> over ${v.n} graded bets. Closing line value: ${cl.n?`<b>${cl.avg>=0?"+":""}${(cl.avg*100).toFixed(1)}%</b> average, ${cl.pos} of ${cl.n} bets beat Pinnacle's later price`:"not measured yet"}. Positive CLV over many bets is the strongest sign the edge is real, even before profit shows.</p></div>`})()}
+<div class="panel"><p class="sec" style="margin-top:0">How the model works</p><p class="note">Each team gets attack and defence ratings from about 15,000 past league and European results, with recent games counting more. This season's league tables fill in results our match data is missing. A low-score correction fixes how often 0–0, 1–0 and 1–1 happen, and each type of tip is calibrated separately against 2,679 past games, so a tip shown as 75% really won about 75% of the time. Value bets also use bookmaker odds, with Pinnacle as the sharp reference. Bookmakers are still a little sharper, so treat every tip as a probability.</p></div>`}
+
+
+/* ---------- bet tracker ---------- */
+function legResult(l){const r=results[l.mid];if(!r)return null;return hit(l.k,r)}
+function betStatus(b){if(b.manual)return b.manual;if(!b.legs||!b.legs.length)return "open";const v=b.legs.map(legResult);if(v.some(x=>x===false))return "lost";if(v.every(x=>x===true))return "won";return "open"}
+function profit(b){const st=betStatus(b),s=+b.stake||0,o=+b.odds||0;return st=="won"?s*(o-1):st=="lost"?-s:0}
+function saveBet(b){const i=bets.findIndex(x=>x.id==b.id);if(i>=0)bets[i]=b;else bets.push(b);ls.set("mdp-bets",bets);if(db&&uid)db.collection("data/users/"+uid).doc(b.id).set(b).catch(()=>{});render()}
+function delBet(id){bets=bets.filter(x=>x.id!=id);ls.set("mdp-bets",bets);if(db&&uid)db.collection("data/users/"+uid).doc(id).delete().catch(()=>{});render()}
+function newId(){return "b"+Date.now().toString(36)+Math.random().toString(36).slice(2,6)}
+const money=(v,d=2)=>(v>=0?"+":"−")+"K"+Math.abs(v).toFixed(d);
+function betsSummary(){const start=parseFloat(bank)||50;let bal=start,pts=[start],w=0,l=0,staked=0;
+[...bets].sort((a,b)=>a.ts-b.ts).forEach(b=>{const st=betStatus(b);if(st=="won"||st=="lost"){bal+=profit(b);pts.push(bal);staked+=+b.stake||0;st=="won"?w++:l++}});return{start,bal,pts,w,l,staked,pl:bal-start}}
+function chart(pts,start){if(pts.length<2)return '<p class="note">Your bankroll chart appears after your first settled bet.</p>';const W=600,H=160,mn=Math.min(...pts,start)-2,mx=Math.max(...pts,start)+2,X=i=>i/(pts.length-1)*(W-20)+10,Y=v=>H-10-(v-mn)/(mx-mn)*(H-20);
+return `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block" role="img" aria-label="Bankroll over time"><line x1="10" x2="${W-10}" y1="${Y(start)}" y2="${Y(start)}" stroke="#9aaca1" stroke-dasharray="4 5"/><polyline fill="none" stroke="#f2ee05" stroke-width="3" points="${pts.map((v,i)=>X(i)+","+Y(v)).join(" ")}"/>${pts.map((v,i)=>`<circle cx="${X(i)}" cy="${Y(v)}" r="4" fill="${i&&v<pts[i-1]?"#ef4b3f":"#3cc36b"}"/>`).join("")}</svg><p class="note">Dashed line: your starting K${start}.</p>`}
+function betsView(){const S=betsSummary(),open=bets.filter(b=>betStatus(b)=="open").sort((a,b)=>b.ts-a.ts),done=bets.filter(b=>betStatus(b)!="open").sort((a,b)=>b.ts-a.ts);
+const row=b=>{const st=betStatus(b),pf=profit(b);return `<div class="mk" style="grid-template-columns:minmax(0,1fr) auto"><span>${esc(b.desc)}<small>${esc(b.date)} · K${esc(b.stake)} at ${esc(b.odds)}${b.legs&&b.legs.length?` · ${b.legs.map(l=>{const v=legResult(l);return (v===true?"✓":v===false?"✗":"•")+" "+esc(l.lab)}).join(", ")}`:""}</small></span><span class="p ${st=="won"?"ok":st=="lost"?"bad":""}">${st=="open"?"open":st=="void"?"void":money(pf)}</span></div>
+<div class="row" style="padding:0 0 10px">${st=="open"&&!(b.legs&&b.legs.length)?`<button class="btn ghost" data-bs="${b.id}|won">Won</button><button class="btn ghost" data-bs="${b.id}|lost">Lost</button>`:""}${b.manual?`<button class="btn ghost" data-bs="${b.id}|">Undo</button>`:""}<button class="btn ghost" data-bs="${b.id}|void">Void</button><button class="btn ghost" data-bdel="${b.id}">Delete</button></div>`};
+return `<div class="kv" style="margin-top:14px"><div><b class="${S.pl>=0?"ok":"bad"}">K${S.bal.toFixed(2)}</b><span>bankroll now (started K${S.start})</span></div><div><b class="${S.pl>=0?"ok":"bad"}">${money(S.pl)}</b><span>profit or loss</span></div><div><b>${S.w}–${S.l}</b><span>won–lost</span></div><div><b>${S.staked?(S.pl/S.staked*100>=0?"+":"")+(S.pl/S.staked*100).toFixed(0)+"%":"–"}</b><span>return on stakes</span></div></div>
+<div class="panel">${chart(S.pts,S.start)}</div>
+<div class="panel"><p class="sec" style="margin-top:0">Log a bet</p><p class="note">Bets saved from My slip settle themselves from the scores. Others you mark Won or Lost.</p>
+<div class="row"><input type="text" id="bDesc" placeholder="What you bet on" value="${esc(betDraft.desc)}" style="flex:1;min-width:180px;min-height:44px;padding:0 10px;border-radius:8px;border:1px solid var(--line);background:var(--card2);font-size:16px"><label>Odds <input type="number" step="0.01" min="1" id="bOdds" value="${esc(betDraft.odds)}" inputmode="decimal"></label><label>Stake K <input type="number" min="0" id="bStake" value="${esc(betDraft.stake)}" inputmode="decimal"></label><button class="btn" id="bAdd">Add bet</button></div></div>
+<p class="sec">Open bets</p><div class="panel">${open.length?open.map(row).join(""):'<p class="empty">No open bets.</p>'}</div>
+<p class="sec">Settled</p><div class="panel">${done.length?done.map(row).join(""):'<p class="empty">Nothing settled yet.</p>'}</div>
+<p class="note">${db&&uid?"Saved to your account, private to you.":"Saved on this device only."} Your bankroll start comes from My slip.</p>`}
+const TITLES={bets:"My bets",matches:"All matches",slip:"My slip",value:"Value checker",stats:"Stats"};
+function render(){const c=catOf(view),isHome=view=="home";
+$("back").hidden=isHome;$("logo").hidden=!isHome;$("foot").hidden=!c;
+$("title").innerHTML=isHome?"Matchday <span>Predictor</span>":esc(c?c.t:TITLES[view]||"");
+$("live").textContent=live?"":"offline";
+$("fToday").setAttribute("aria-pressed",mode=="today");$("fHist").setAttribute("aria-pressed",mode=="hist");
+$("main").innerHTML=isHome?home():c?catView(c):view=="matches"?matchesView():view=="slip"?slipView():view=="value"?valueView():view=="stats"?statsView():view=="bets"?betsView():home()}
+function go(v){view=v;mode="today";page=0;try{history.replaceState(null,"",v=="home"?location.pathname:"#"+v)}catch(e){location.hash=v=="home"?"":v}render();window.scrollTo(0,0)}
+
+/* ---------- events ---------- */
+$("back").onclick=()=>go("home");
+window.addEventListener("hashchange",()=>{const v=location.hash.slice(1)||"home";if(v!=view){view=v;mode="today";page=0;render()}});
+$("fToday").onclick=()=>{mode="today";render();window.scrollTo(0,0)};$("fHist").onclick=()=>{mode="hist";page=0;render();window.scrollTo(0,0)};
+$("main").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;
+if(b.dataset.go)go(b.dataset.go);
+else if(b.dataset.pg){page=Math.max(0,page+Number(b.dataset.pg));render();window.scrollTo(0,0)}
+else if(b.dataset.open){const id=b.dataset.open;openM.has(id)?openM.delete(id):openM.add(id);render()}
+else if(b.dataset.add){const[id,k]=b.dataset.add.split("|");if(slip.some(s=>s.id==id&&s.k==k))slip=slip.filter(s=>!(s.id==id&&s.k==k));else{slip=slip.filter(s=>s.id!=id);slip.push({id,k})}ls.set("mdp-slip",slip);render()}
+else if(b.dataset.copy){const c=catOf(b.dataset.copy);slip=tipsFor(c,todayDay()).map(x=>({id:x.m.id,k:x.t.k}));ls.set("mdp-slip",slip);go("slip")}
+else if(b.id=="sClear"){slip=[];ls.set("mdp-slip",slip);render()}
+else if(b.id=="sSave"){const legs=slip.map(x=>{const m=findM(x.id);const t=m&&analyse(m).mk.find(y=>y.k==x.k);return t?{mid:x.id,k:x.k,lab:t.lab}:null}).filter(Boolean);const LO=slipOdds.legs||{},lo=legs.map(l=>parseFloat(LO[l.mid+"|"+l.k]));const od=lo.length&&lo.every(x=>x>1)?lo.reduce((a,x)=>a*x,1):parseFloat(slipOdds.odds);if(!(od>1))return;
+saveBet({id:newId(),ts:Date.now(),date:T(),desc:legs.length==1?legs[0].lab:legs.length+"-pick slip",odds:od.toFixed(2),stake:String(parseFloat(slipOdds.stake)||5),legs});go("bets")}
+else if(b.id=="bAdd"){const o=parseFloat(betDraft.odds),st=parseFloat(betDraft.stake);if(!betDraft.desc.trim()||!(o>1)||!(st>0))return;saveBet({id:newId(),ts:Date.now(),date:T(),desc:betDraft.desc.trim().slice(0,120),odds:o.toFixed(2),stake:String(st),legs:[]});betDraft={desc:"",odds:"",stake:betDraft.stake}}
+else if(b.dataset.bs){const[id,st]=b.dataset.bs.split("|");const x=bets.find(y=>y.id==id);if(x){const c={...x};if(st)c.manual=st;else delete c.manual;saveBet(c)}}
+else if(b.dataset.bdel)delBet(b.dataset.bdel)});
+$("main").addEventListener("change",e=>{const id=e.target.id,v=e.target.value;
+if(id=="vM"){vSel.mid=v;render()}else if(id=="vK"){vSel.k=v;render()}else if(id=="vO"){vSel.odds=v;render()}
+else if(e.target.dataset.leg){slipOdds.legs=slipOdds.legs||{};slipOdds.legs[e.target.dataset.leg]=v;ls.set("mdp-slipodds",slipOdds);render()}
+else if(id=="bDesc"||id=="bOdds"||id=="bStake"){betDraft[{bDesc:"desc",bOdds:"odds",bStake:"stake"}[id]]=v}
+else if(id=="bank"){bank=v;ls.set("mdp-bank",bank);render()}
+else if(id=="sOdds"||id=="sStake"){slipOdds[id=="sOdds"?"odds":"stake"]=v;ls.set("mdp-slipodds",slipOdds);render()}});
+
+/* ---------- data ---------- */
+function cleanOd(o){if(!o||typeof o!="object")return null;const tri=a=>Array.isArray(a)&&a.length==3&&a.every(x=>+x>1)?a.map(Number):null,two=a=>Array.isArray(a)&&a.length==2&&a.every(x=>+x>1)?a.map(Number):null;
+const ou=o.ou&&typeof o.ou=="object"?{pin:two(o.ou.pin),x1:two(o.ou.x1),best:two(o.ou.best)}:null;return{pin:tri(o.pin),x1:tri(o.x1),best:tri(o.best),bestbk:Array.isArray(o.bestbk)?o.bestbk.map(x=>String(x).slice(0,30)):["","",""],ou,at:typeof o.at=="string"?o.at.slice(0,5):""}}
+function setDays(list){const ok=list.filter(d=>d&&d.date&&Array.isArray(d.matches)).map(d=>({date:String(d.date),bt:!!d.bt,matches:d.matches.filter(m=>m&&m.id&&Array.isArray(m.p)&&m.p.length==3).map(m=>({id:String(m.id),t:String(m.t||""),lg:String(m.lg||""),h:String(m.h),a:String(m.a),p:m.p.map(Number),lh:Number(m.lh)||0,la:Number(m.la)||0,low:!!m.low,od:cleanOd(m.od),odc:cleanOd(m.odc)}))}));
+if(!ok.length)return;days=ok;live=true;render()}
+render();
+/* ---------- standalone app (phone install): data from Supabase, read-only ---------- */
+const SUPA="https://ufgbalbawzvbpmzhsddx.supabase.co",SKEY="sb_publishable_vtuCADW7iQ0JTWheExOZKA_S4nXo9Kf";
+async function supaGet(t,q){const r=await fetch(`${SUPA}/rest/v1/${t}?${q}`,{headers:{apikey:SKEY,Authorization:"Bearer "+SKEY}});if(!r.ok)throw new Error(t+" "+r.status);return r.json()}
+function applySupa(D){if(D.cal){CAL={rho:Number(D.cal.rho)||0,groups:D.cal.groups||{},keys:D.cal.keys&&typeof D.cal.keys=="object"?D.cal.keys:null};for(const k in fitCache)delete fitCache[k]}
+if(D.status)STATUS=D.status;const r={...results};(D.results||[]).forEach(v=>{if(v&&v.id){r[v.id]={h:Number(v.h),a:Number(v.a)};if(v.hh!=null&&v.ha!=null){r[v.id].hh=Number(v.hh);r[v.id].ha=Number(v.ha)}}});results=r;
+days.forEach(d=>d.matches.forEach(m=>delete m._a));if(D.days&&D.days.length)setDays(D.days);else render()}
+async function supaLoad(){try{const since=new Date(Date.now()-45*864e5).toISOString().slice(0,10);
+const [dd,rr,ss]=await Promise.all([supaGet("mp_days",`select=data&date=gte.${since}`),supaGet("mp_results",`select=data&updated_at=gte.${since}`),supaGet("mp_system","select=id,data")]);
+const D={days:dd.map(x=>x.data),results:rr.map(x=>x.data),cal:(ss.find(x=>x.id=="cal")||{}).data,status:(ss.find(x=>x.id=="status")||{}).data};ls.set("mdp-supa",D);applySupa(D)}catch(e){}}
+if(!window.claude||!window.claude.use){const c=ls.get("mdp-supa",null);if(c)applySupa(c);supaLoad();setInterval(()=>{if(document.visibilityState!=="hidden")supaLoad()},6e5);
+try{if("serviceWorker" in navigator&&location.protocol=="https:")navigator.serviceWorker.register("sw.js").catch(()=>{})}catch(e){}}
+(async()=>{if(!window.claude||!window.claude.use)return;try{db=await window.claude.use("db")}catch(e){db=null}if(!db)return;
+try{db.collection("days").onSnapshot(s=>setDays(s.docs.map(d=>d.data())),()=>{});
+db.collection("system").doc("status").onSnapshot(sn=>{if(sn.exists){STATUS=sn.data();render()}},()=>{});
+db.collection("system").doc("cal").onSnapshot(sn=>{if(sn.exists){const v=sn.data();CAL={rho:Number(v.rho)||0,groups:v.groups||{},keys:v.keys&&typeof v.keys=="object"?v.keys:null};for(const k in fitCache)delete fitCache[k];days.forEach(d=>d.matches.forEach(m=>delete m._a));render()}},()=>{});
+(async()=>{try{const u=await window.claude.use("user");if(!u)return;uid=await u.id();if(!uid)return;db.collection("data/users/"+uid).onSnapshot(sn=>{if(sn.metadata&&sn.metadata.fromCache&&!sn.docs.length)return;const remote=sn.docs.map(d=>d.data()).filter(b=>b&&b.id);const ids=new Set(remote.map(b=>b.id));const local=bets.filter(b=>!ids.has(b.id));local.forEach(b=>db.collection("data/users/"+uid).doc(b.id).set(b).catch(()=>{}));bets=[...remote.map(b=>({...b})),...local];ls.set("mdp-bets",bets);render()},()=>{})}catch(e){}})();
+db.collection("results").onSnapshot(s=>{const r={...results};s.docs.forEach(d=>{const v=d.data();if(v&&v.id){r[v.id]={h:Number(v.h),a:Number(v.a)};if(v.hh!=null&&v.ha!=null){r[v.id].hh=Number(v.hh);r[v.id].ha=Number(v.ha)}}});results=r;ls.set("mdp-results",results);render()},()=>{})}catch(e){}})();
+}
+</script>
+</body>
+</html>
