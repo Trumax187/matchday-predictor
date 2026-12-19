@@ -5,6 +5,8 @@ Commands
   fetch    <dir> <season e.g. 2627>                download this season's sheets (and last season's into <dir>/prev once)
   predict  <dir> <today.json> <out.json>           today.json = [[id, lg, h, a], ...]  -> {id: {c:[...], k:[...]}}
   grade    <dir> <day.json> <out.json>             day.json   = [[id, date, lg, h, a], ...] -> {id: {c:[hc,ac], k:[hk,ak]}}
+  merge    <dir> <openfootball dir> <season e.g. 2026-27>   fill the goals model's history with complete results
+           (run it for this season with <dir> and for last season with <dir>/prev)
   test     <dir>                                    walk-forward check on this season
 Cards = yellows + reds (a red counts as one card).
 """
@@ -12,6 +14,20 @@ import csv, json, math, os, sys, time, unicodedata, difflib, urllib.request
 
 DIVS = {"Premier League": "E0", "Championship": "E1", "La Liga": "SP1", "Serie A": "I1", "Bundesliga": "D1",
         "Ligue 1": "F1", "Eredivisie": "N1", "Primeira Liga": "P1", "Süper Lig": "T1"}
+OFCODE = {"E0": "en.1", "E1": "en.2", "SP1": "es.1", "SP2": "es.2", "I1": "it.1", "I2": "it.2", "D1": "de.1", "D2": "de.2",
+          "F1": "fr.1", "F2": "fr.2", "P1": "pt.1", "N1": "nl.1", "T1": "tr.1"}
+FD_ALIAS = {"man united": "manchester united", "man city": "manchester city", "nott'm forest": "nottingham forest",
+            "wolves": "wolverhampton wanderers", "ein frankfurt": "eintracht frankfurt", "m'gladbach": "monchengladbach",
+            "fc koln": "koln", "buyuksehyr": "istanbul basaksehir", "goztep": "goztepe", "ath madrid": "atletico madrid",
+            "ath bilbao": "athletic club", "sociedad": "real sociedad", "betis": "real betis", "vallecano": "rayo vallecano",
+            "espanol": "espanyol", "sp lisbon": "sporting clube de portugal", "brest": "stade brestois", "lyon": "olympique lyonnais", "west brom": "west bromwich albion", "sp braga": "braga", "guimaraes": "vitoria guimaraes",
+            "for sittard": "fortuna sittard", "nijmegen": "nec", "bayern munich": "bayern munchen", "paris sg": "paris saint germain",
+            "st etienne": "saint etienne", "inter": "internazionale", "milan": "ac milan", "verona": "hellas verona",
+            "qpr": "queens park rangers", "leverkusen": "bayer leverkusen", "hamburg": "hamburger", "sheffield weds": "sheffield wednesday",
+            "rizespor": "caykur rizespor", "rennes": "stade rennais", "st pauli": "st pauli", "osnabruck": "osnabruck", "gaziantep": "gaziantep", "amedspor": "amed", "erzurumspor": "erzurumspor",
+            "la coruna": "deportivo la coruna", "sp gijon": "sporting gijon", "santander": "racing santander",
+            "graafschap": "de graafschap", "heracles": "heracles almelo", "zwolle": "pec zwolle", "estoril": "estoril praia",
+            "casa pia": "casa pia", "famalicao": "famalicao", "gil vicente": "gil vicente", "arouca": "arouca"}
 K = 10.0         # shrinkage: pseudo-games at league average (tuned on 2025-26)
 HALF = 180.0     # time-decay half-life in days
 
@@ -27,7 +43,9 @@ def norm(s):
              "spurs": "tottenham", "wolves": "wolverhampton", "psg": "paris", "nottm": "nottingham", "forest": "nottingham",
              "bayer": "leverkusen", "saint": "st", "germain": "paris", "sociedad": "sociedad", "ein": "eintracht",
              "m'gladbach": "gladbach", "monchengladbach": "gladbach", "mgladbach": "gladbach", "dortmund": "dortmund",
-             "athletic": "bilbao", "ath": "", "espanol": "espanyol", "sp": "sporting", "lisbon": "", "fenerbahce": "fenerbahce"}
+             "athletic": "bilbao", "ath": "", "espanol": "espanyol", "sp": "sporting", "lisbon": "", "fenerbahce": "fenerbahce",
+             "cologne": "koln", "koeln": "koln", "qpr": "queens park rangers", "basaksehir": "buyuksehyr", "goztepe": "goztep",
+             "amed": "amedspor", "istanbul": "", "bb": "", "fsv": "", "05": "", "04": ""}
     out = []
     for w in s.split():
         if w in stop:
@@ -46,8 +64,11 @@ def sim(a, b):
         return 1
     ta, tb = set(a.split()), set(b.split())
     ov = len(ta & tb) / max(1, min(len(ta), len(tb)))
+    pre = any(len(x) >= 4 and len(y) >= 4 and (x.startswith(y) or y.startswith(x)) for x in ta for y in tb)
+    if a.replace(" ", "") == b.replace(" ", ""):
+        return 1
     return max(difflib.SequenceMatcher(None, a, b).ratio(), 0.6 + 0.4 * ov if ov else 0,
-               0.9 if (a in b or b in a) else 0)
+               0.9 if (a in b or b in a) else 0, 0.85 if pre else 0)
 
 
 def best_team(name, teams):
@@ -59,7 +80,8 @@ def fetch(d, season):
     os.makedirs(os.path.join(d, "prev"), exist_ok=True)
     prev = f"{int(season[:2]) - 1:02d}{int(season[2:]) - 1:02d}"
     jobs = [(f"https://www.football-data.co.uk/mmz4281/{season}/{div}.csv", os.path.join(d, div + ".csv")) for div in DIVS.values()]
-    jobs += [(f"https://www.football-data.co.uk/mmz4281/{prev}/{div}.csv", os.path.join(d, "prev", div + ".csv")) for div in DIVS.values()]
+    jobs += [(f"https://www.football-data.co.uk/mmz4281/{season}/{div}.csv", os.path.join(d, div + ".csv")) for div in ("SP2", "I2", "D2", "F2")]
+    jobs += [(f"https://www.football-data.co.uk/mmz4281/{prev}/{div}.csv", os.path.join(d, "prev", div + ".csv")) for div in list(DIVS.values()) + ["SP2", "I2", "D2", "F2"]]
     for url, path in jobs:
         div = os.path.basename(path)[:-4]
         try:
@@ -97,7 +119,9 @@ def rows(d, div):
             out.append({"date": time.strftime("%Y-%m-%d", t), "h": r["HomeTeam"], "a": r["AwayTeam"],
                         "c": [hc, ac] if hc is not None and ac is not None else None,
                         "k": [hy + (hr or 0), ay + (ar or 0)] if hy is not None and ay is not None else None,
-                        "ref": r.get("Referee", "")})
+                        "ref": r.get("Referee", ""),
+                        "ft": [ival(r.get("FTHG")), ival(r.get("FTAG"))] if ival(r.get("FTHG")) is not None else None,
+                        "ht": [ival(r.get("HTHG")), ival(r.get("HTAG"))] if ival(r.get("HTHG")) is not None else None})
     return out
 
 
@@ -198,6 +222,73 @@ def grade(d, dj, outp):
     print(f"corner/card results for {len(out)} of {len(ours)} games")
 
 
+# ------------------------------------------------------------ merge into the goals model's history
+def n2(s):
+    s = unicodedata.normalize("NFKD", s).encode("ascii", "ignore").decode().lower()
+    for c in "&.-'/":
+        s = s.replace(c, " ")
+    stop = {"fc", "afc", "cf", "sc", "ac", "ssc", "sk", "fk", "sv", "tsg", "vfb", "vfl", "us", "ss", "calcio", "club", "de",
+            "cd", "ud", "rc", "rcd", "sd", "ca", "sad", "1", "04", "05", "07", "1899", "1846", "1907", "1909", "1913", "1901", "ssd", "1911"}
+    return " ".join(w for w in s.split() if w not in stop)
+
+
+def sim2(a, b):
+    a, b = n2(a), n2(b)
+    if not a or not b:
+        return 0
+    if a == b:
+        return 1
+    ta, tb = set(a.split()), set(b.split())
+    if ta <= tb or tb <= ta:
+        return 0.92 - 0.02 * abs(len(ta) - len(tb))
+    return difflib.SequenceMatcher(None, a, b).ratio()
+
+
+def merge(d, ofdir, season):
+    """Write <ofdir>/<season>-<code>.json from football-data (complete), with team names mapped to the openfootball
+    names the model already uses. season like 2026-27. Only replaces files that have fewer finished games."""
+    for div, code in OFCODE.items():
+        g = rows(d, div)
+        g = [x for x in g if x.get("ft")]
+        if not g:
+            continue
+        path = os.path.join(ofdir, f"{season}-{code}.json")
+        have = 0
+        known = set()
+        same = set()
+        for f in os.listdir(ofdir):
+            if f.endswith(".json") and "-" in f:
+                try:
+                    for m in json.load(open(os.path.join(ofdir, f))).get("matches", []):
+                        known.add(m["team1"]); known.add(m["team2"])
+                        if f.endswith(f"-{code}.json"):
+                            same.add(m["team1"]); same.add(m["team2"])
+                        if f == os.path.basename(path) and isinstance(m.get("score"), dict) and m["score"].get("ft"):
+                            have += 1
+                except Exception:
+                    pass
+        if have >= len(g):
+            continue
+        names, pairs = {}, []
+        for t in {x["h"] for x in g} | {x["a"] for x in g}:
+            q = FD_ALIAS.get(t.lower(), t)
+            for k in known:
+                pairs.append((sim2(q, k) + (0.04 if k in same else 0), t, k))
+        used = set()
+        for sc, t, k in sorted(pairs, reverse=True):      # best pairs first, one-to-one
+            if t in names or k in used or sc < 0.75:
+                continue
+            names[t] = k; used.add(k)
+        for t in {x["h"] for x in g} | {x["a"] for x in g}:
+            names.setdefault(t, t)
+        out = {"name": f"{code} {season} (football-data.co.uk)", "matches": [
+            {"date": x["date"], "team1": names[x["h"]], "team2": names[x["a"]],
+             "score": {"ft": x["ft"], **({"ht": x["ht"]} if x.get("ht") else {})}} for x in g]}
+        json.dump(out, open(path, "w"), ensure_ascii=False)
+        new = sorted(t for t, v in names.items() if v == t and t not in known)
+        print(f"{code}: {have} -> {len(g)} games" + (f"; new names: {', '.join(new)}" if new else ""))
+
+
 # ------------------------------------------------------------ test
 def nb(mu, phi, kmax):
     if phi <= 1.001:
@@ -268,6 +359,8 @@ if __name__ == "__main__":
         predict(a[1], a[2], a[3], a[4] if len(a) > 4 else None)
     elif a[0] == "grade":
         grade(a[1], a[2], a[3])
+    elif a[0] == "merge":
+        merge(a[1], a[2], a[3])
     elif a[0] == "test":
         test(a[1])
     else:

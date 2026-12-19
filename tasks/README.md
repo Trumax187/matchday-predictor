@@ -11,7 +11,8 @@ The Odds API key is **not** stored here. Where a step needs it, use `ODDS_KEY=<y
 3. Today's main-league fixtures from the sports feed (Champions League, Premier League, La Liga, Serie A, Bundesliga, Ligue 1).
 4. Today's extra-league fixtures: `odds.py extras <today> ... --min-credits 120` (Championship, Eredivisie, Primeira Liga, Süper Lig).
 5. League tables → `standings.json` (fills gaps in match history).
-6. Model: download openfootball history, run `model.py --predict ... --standings standings.json`.
+6. Model: after downloading openfootball, `fdstats.py merge` replaces this season's and last season's files with complete football-data results (openfootball is months behind).
+   Then: download openfootball history, run `model.py --predict ... --standings standings.json`.
 6b. Corners/cards predictions: `fdstats.py predict`, saved as `x` on each match (not Champions League).
 7. Odds for main-league games: `odds.py fetch ... --min-credits 30`.
 8. Save `days/<today>`.
