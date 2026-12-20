@@ -3,7 +3,7 @@ import numpy as np
 from scipy.optimize import minimize
 import argparse
 ap=argparse.ArgumentParser();ap.add_argument('--recent');ap.add_argument('--today');ap.add_argument('--out',default='today_model.json');ap.add_argument('--asof');ap.add_argument('--data',default='/tmp/of')
-ap.add_argument('--standings');ap.add_argument('--map',action='store_true');ap.add_argument('--backtest',action='store_true');ap.add_argument('--predict',action='store_true')
+ap.add_argument('--standings');ap.add_argument('--form');ap.add_argument('--map',action='store_true');ap.add_argument('--backtest',action='store_true');ap.add_argument('--predict',action='store_true')
 ARGS=ap.parse_args()
 R=[tuple(x) for x in json.load(open(ARGS.recent))] if ARGS.recent else []
 TODAY=[tuple(x) for x in json.load(open(ARGS.today))] if ARGS.today else []
@@ -72,8 +72,14 @@ def resolve(name):
     sub=[k for k in knorm if tn and (tn<=set(k.replace('-',' ').split()) or set(k.replace('-',' ').split())<=tn) and len(max(tn,key=len))>=3]
     if len(sub)==1: return knorm[sub[0]]
     unmatched.append(name); return name
+_seen={(m[0],m[2],m[3]) for m in matches}
+def _dup(d,h,a):
+    D=dt.date.fromisoformat(d)
+    return any(((D+dt.timedelta(days=k)).isoformat(),h,a) in _seen for k in (-1,0,1))
 for (d,lg,h,a,hg,ag) in R:
-    matches.append((d,'uefa.cl' if lg=='ucl' else lg,resolve(h),resolve(a),hg,ag))
+    H,A=resolve(h),resolve(a)
+    if _dup(d,H,A): continue          # already in the full history (football-data)
+    matches.append((d,'uefa.cl' if lg=='ucl' else lg,H,A,hg,ag));_seen.add((d,H,A))
 today=[(i,t,resolve(h),resolve(a),p,h,a) for (i,t,h,a,p) in TODAY]
 # ---- season standings fill the gap between our match data and today
 if ARGS.standings:
@@ -183,3 +189,35 @@ if ARGS.predict:
         print('   matches in last year:',nh,na)
         out.append(dict(id=i,lh=round(lh,3),la=round(la,3),nh=nh,na=na))
     json.dump(out,open(ARGS.out,'w'))
+    if ARGS.form:
+        # last 5 real games per team and current-season league tables (synthetic gap games excluded)
+        real=[m for m in matches if len(m)==6 and m[0]<ASOF.isoformat()]
+        LGN={'en.1':'Premier League','en.2':'Championship','es.1':'La Liga','es.2':'La Liga 2','it.1':'Serie A','it.2':'Serie B','de.1':'Bundesliga','de.2':'2. Bundesliga','fr.1':'Ligue 1','fr.2':'Ligue 2','pt.1':'Primeira Liga','nl.1':'Eredivisie','tr.1':'Süper Lig','at.1':'Austrian Bundesliga','uefa.cl':'Champions League'}
+        def short(t): return re.sub(r"\s+(FC|AFC|CF|SC|SK|FK|SV|BC|JK|AC|CFC)$","",re.sub(r"^(FC|AFC|SC|SV|AC|SS|SSC|US|AS|RC|CD|UD|RCD|CA|SL|VfB|VfL|TSG|1\.\s*FC)\s+","",t)).strip() or t
+        def last5(t):
+            g=sorted([m for m in real if t in (m[2],m[3])],key=lambda m:m[0])[-5:]
+            r=[]
+            for d,lg,h,a,x,y in reversed(g):
+                home=h==t;gf,ga=(x,y) if home else (y,x)
+                r.append([d,short(a if home else h),'H' if home else 'A',gf,ga,LGN.get(lg,lg)])
+            return r
+        F={};used=set()
+        for (i,t,h,a,p,hn,an) in today:
+            F[i]={'h':last5(h),'a':last5(a),'hl':lg_of(h),'al':lg_of(a),'hn':short(h),'an':short(a)}
+            used.update(x for x in (lg_of(h),lg_of(a)) if x in LGN and x!='uefa.cl')
+        s0=f'{_y}-07-01';T={}
+        for lg in sorted(used):
+            tb={};upd=''
+            for d,l,h,a,x,y in real:
+                if l!=lg or d<s0: continue
+                upd=max(upd,d)
+                for tm,gf,ga in ((h,x,y),(a,y,x)):
+                    r=tb.setdefault(tm,[0,0,0,0,0,0,0])
+                    r[0]+=1;r[4]+=gf;r[5]+=ga
+                    if gf>ga: r[1]+=1;r[6]+=3
+                    elif gf==ga: r[2]+=1;r[6]+=1
+                    else: r[3]+=1
+            rows=sorted(([short(t)]+v for t,v in tb.items()),key=lambda r:(-r[7],-(r[5]-r[6]),-r[5],r[0]))
+            T[lg]={'name':LGN[lg],'upd':upd,'rows':rows}
+        json.dump({'form':F,'tables':T},open(ARGS.form,'w'),ensure_ascii=False)
+        print('form for',len(F),'games; tables:',', '.join(f"{v['name']} (to {v['upd']})" for v in T.values()))

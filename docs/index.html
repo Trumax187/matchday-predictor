@@ -238,6 +238,7 @@ co:'<svg viewBox="0 0 40 40"><path d="M10 35V6l14 5-14 5"/><path d="M6 35h28"/><
 cd:'<svg viewBox="0 0 40 40"><rect x="9" y="8" width="14" height="20" rx="2" transform="rotate(-10 16 18)"/><rect x="18" y="12" width="14" height="20" rx="2" transform="rotate(10 25 22)"/></svg>',
 gs:'<svg viewBox="0 0 40 40"><circle cx="20" cy="11" r="5"/><path d="M11 35c0-8 4-14 9-14s9 6 9 14"/><circle cx="31" cy="31" r="4"/></svg>',
 vip:'<svg viewBox="0 0 40 40"><path d="M20 5l4.5 9.5 10.5 1.2-7.8 7.1 2.2 10.4L20 28l-9.4 5.2 2.2-10.4-7.8-7.1 10.5-1.2z"/></svg>',
+tb:'<svg viewBox="0 0 40 40"><rect x="6" y="7" width="28" height="26" rx="2"/><path d="M6 14h28M6 21h28M6 28h28M13 7v26"/></svg>',
 mt:'<svg viewBox="0 0 40 40"><rect x="5" y="8" width="30" height="24" rx="2"/><path d="M20 8v24M5 15h5v10H5M35 15h-5v10h5"/><circle cx="20" cy="20" r="3.5"/></svg>',
 sl:'<svg viewBox="0 0 40 40"><rect x="7" y="5" width="26" height="30" rx="3"/><path d="M13 13h14M13 20h14M13 27h8"/></svg>',
 vc:'<svg viewBox="0 0 40 40"><path d="M8 32 16 22l6 5 10-15"/><path d="M26 12h6v6"/></svg>',
@@ -302,16 +303,30 @@ return `${st}<div class="hero"><p class="big">${esc(greet())}</p><p>${d?`${d.mat
 ${vp.length?`<button class="tile hot" data-go="vip" style="width:100%;min-height:0;flex-direction:row;justify-content:space-between;text-align:left;padding:14px 16px;margin-top:10px"><span><span class="nm">★ Your top ${vp.length} today</span><br><span class="rec">Best pick: ${esc(vp[0].t.lab)} · ${pc(vp[0].t.p)}</span></span><span class="nm" style="color:var(--acc)">Open ›</span></button>`:""}
 <div class="hero" style="padding-top:4px"><p class="big" style="font-size:22px">${d?`Today: <b>${d.matches.length}</b> games`:"Tips load each morning"}</p><p>${list.length?`Safe 5 has a <b style="color:var(--acc)">${pc(P)}</b> chance to win today.`:""} Safe 5 record: ${r.n?`${r.w}/${r.n} days won`:"starts today"}.</p></div>
 <div class="grid">${CATS.map(c=>{const rr=record(c,30);return tile(c.k,c.t,c.i,rr.n?`<b>${rr.w}/${rr.n}</b> won`:`${tipsFor(c,d).length} today`,c.hot)}).join("")}</div>
-<p class="sec">Tools</p><div class="grid">${tile("matches","All matches","mt",(d?d.matches.length:0)+" today")}${tile("slip","My slip","sl",slip.length+" picks")}${tile("value","Value checker","vc","vs your odds")}${tile("bets","My bets","bk",(()=>{const S=betsSummary();return S.w+S.l?`<b>${money(S.pl,0)}</b> so far`:"track your K50"})())}${tile("stats","Stats","st","honest record")}</div>`}
+<p class="sec">Tools</p><div class="grid">${tile("matches","All matches","mt",(d?d.matches.length:0)+" today")}${tile("tables","League tables","tb",d&&d.tb?Object.keys(d.tb).length+" leagues":"")}${tile("slip","My slip","sl",slip.length+" picks")}${tile("value","Value checker","vc","vs your odds")}${tile("bets","My bets","bk",(()=>{const S=betsSummary();return S.w+S.l?`<b>${money(S.pl,0)}</b> so far`:"track your K50"})())}${tile("stats","Stats","st","honest record")}</div>`}
 
 function mkRow(m,x,showMatch){const on=slip.some(s=>s.id==m.id&&s.k==x.k);return `<div class="mk"><span>${esc(x.lab)}<small>${showMatch?esc(m.h+" v "+m.a)+" · ":""}${esc(x.c)}</small></span><span class="p">${pc(x.p)}<small>fair ${fo(x.p)}</small></span><button class="add" data-add="${esc(m.id)}|${x.k}" aria-pressed="${on}" aria-label="Add to slip">${on?"✓":"+"}</button></div>`}
+function formChips(list){if(!list||!list.length)return '<span class="note">no recent games</span>';return list.slice(0,5).map(([d,opp,v,gf,ga,comp])=>{const r=gf>ga?"W":gf==ga?"D":"L",c=r=="W"?"var(--win)":r=="D"?"#9aa39c":"var(--loss)";return `<span title="${esc(d)} ${v=="H"?"v":"at"} ${esc(opp)} ${gf}-${ga} (${esc(comp)})" style="display:inline-flex;width:26px;height:26px;align-items:center;justify-content:center;border-radius:6px;background:${c};color:#0b0f0c;font-weight:700;font-size:13px;margin-right:3px">${r}</span>`}).join("")}
+function formList(list){return (list||[]).slice(0,5).map(([d,opp,v,gf,ga,comp])=>`<div class="note" style="margin:2px 0">${esc(d.slice(5).split("-").reverse().join("/"))} · ${v=="H"?"v":"at"} ${esc(opp)} <b style="color:var(--ink)">${gf}-${ga}</b>${comp?` · ${esc(comp)}`:""}</div>`).join("")}
+function tableRows(tb,hi,full){if(!tb)return "";const rows=tb.rows,idx=hi.map(n=>rows.findIndex(r=>r[0]==n)).filter(i=>i>=0);let show=rows.map((r,i)=>i);
+if(!full&&idx.length){const keep=new Set();idx.forEach(i=>{for(let k=i-2;k<=i+2;k++)if(k>=0&&k<rows.length)keep.add(k)});show=[...keep].sort((a,b)=>a-b)}
+let prev=-1;return `<table style="width:100%;border-collapse:collapse;font-size:13px;margin-top:6px"><tr class="note" style="text-align:right"><td style="text-align:left">#</td><td style="text-align:left">Team</td><td>P</td><td>W</td><td>D</td><td>L</td><td>GD</td><td>Pts</td></tr>${show.map(i=>{const r=rows[i],gap=prev>=0&&i>prev+1?'<tr><td colspan="8" class="note" style="text-align:center">⋯</td></tr>':"";prev=i;const me=hi.includes(r[0]);return gap+`<tr style="text-align:right;${me?"color:var(--acc);font-weight:700":""}"><td style="text-align:left">${i+1}</td><td style="text-align:left">${esc(r[0])}</td><td>${r[1]}</td><td>${r[2]}</td><td>${r[3]}</td><td>${r[4]}</td><td>${r[5]-r[6]>0?"+":""}${r[5]-r[6]}</td><td>${r[7]}</td></tr>`}).join("")}</table><p class="note" style="margin:4px 0 0">Results up to ${esc(tb.upd||"")}</p>`}
+function formBlock(m,d){const F=m.f;if(!F)return "";const tb=d&&d.tb||{};const same=F.hl&&F.hl==F.al&&tb[F.hl];
+return `<div style="padding:10px 0;border-top:1px solid var(--line)"><p class="sec" style="margin:0 0 6px">Last 5 matches</p>
+<div class="row" style="justify-content:space-between;align-items:center"><span style="min-width:40%">${esc(m.h)}</span><span>${formChips(F.h)}</span></div>
+<div class="row" style="justify-content:space-between;align-items:center;margin-top:4px"><span style="min-width:40%">${esc(m.a)}</span><span>${formChips(F.a)}</span></div>
+<details style="margin-top:6px"><summary class="note" style="cursor:pointer">Scores</summary><p class="note" style="margin:6px 0 2px"><b>${esc(m.h)}</b></p>${formList(F.h)}<p class="note" style="margin:8px 0 2px"><b>${esc(m.a)}</b></p>${formList(F.a)}</details>
+${same?`<p class="sec" style="margin:12px 0 0">${esc(tb[F.hl].name)} table</p>${tableRows(tb[F.hl],[F.hn,F.an],false)}`:[[F.hl,F.hn],[F.al,F.an]].filter(([l])=>tb[l]).map(([l,n])=>`<p class="sec" style="margin:12px 0 0">${esc(tb[l].name)}</p>${tableRows(tb[l],[n],false)}`).join("")}</div>`}
+function tablesView(){const d=todayDay(),tb=d&&d.tb;if(!tb||!Object.keys(tb).length)return '<div class="panel"><p class="empty">League tables load with the morning update.</p></div>';
+const hi=[];(d.matches||[]).forEach(m=>{if(m.f){hi.push(m.f.hn,m.f.an)}});
+return `<p class="note" style="margin-top:14px">Tables for the leagues playing today. Teams playing today are highlighted.</p>`+Object.values(tb).map(t=>`<details class="panel"><summary style="cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:700">${esc(t.name)}</summary>${tableRows(t,hi,true)}</details>`).join("")}
 function matchesView(){const d=todayDay();if(!d)return '<p class="empty">No games loaded for today yet.</p>';
 return `<p class="note" style="margin-top:14px">Every market for every game. Tap a game to open it; tap + to add a tip to your slip.</p>`+[...d.matches].sort((a,b)=>a.t.localeCompare(b.t)).map(m=>{const A=analyse(m),s=A.s,o=openM.has(m.id),r=results[m.id];
 const src=(own(m)?`Own model`:`Not enough data: market numbers`)+(m.od&&m.od.pin?` · Pinnacle ${m.od.pin.map(x=>x.toFixed(2)).join(" / ")}`:"")+(m.od&&m.od.x1?` · 1xBet ${m.od.x1.map(x=>x.toFixed(2)).join(" / ")}`:"");
 return `<article class="tip"><button class="h" style="width:100%;border:0;background:none;cursor:pointer" data-open="${esc(m.id)}" aria-expanded="${o}"><span>${esc(m.t)}</span><span class="lg">${esc(m.lg)}</span><span>${o?"▲":"▼"}</span></button>
 <div class="m"><span>${esc(m.h)}</span><span class="s">${r?r.h+"-"+r.a:A.sc[0].s}</span><span class="a">${esc(m.a)}</span></div>
 <div class="panel" style="margin:0;border-radius:0"><div class="row" style="justify-content:space-between"><span>${esc(m.h)} ${pc(s.H)}</span><span>Draw ${pc(s.D)}</span><span>${esc(m.a)} ${pc(s.A)}</span></div><p class="note" style="margin-bottom:0">${src}${r?"":" · most likely score "+A.sc[0].s}</p>
-${o?A.mk.map(x=>mkRow(m,x)).join(""):""}</div></article>`}).join("")}
+${o?formBlock(m,d)+A.mk.map(x=>mkRow(m,x)).join(""):""}</div></article>`}).join("")}
 function slipView(){if(!slip.length)return '<div class="panel"><p class="empty">Your slip is empty. Add tips with + on All matches, or use "Put on my slip" in Safe 5 or Big 10.</p></div>';
 const legs=slip.map(x=>{const m=findM(x.id);return m?{m,t:analyse(m).mk.find(y=>y.k==x.k)}:null}).filter(x=>x&&x.t);
 const LO=slipOdds.legs||{},lo=legs.map(l=>parseFloat(LO[l.m.id+"|"+l.t.k])),allLeg=lo.every(x=>x>1);
@@ -354,13 +369,13 @@ return `<div class="kv" style="margin-top:14px"><div><b class="${S.pl>=0?"ok":"b
 <p class="sec">Open bets</p><div class="panel">${open.length?open.map(row).join(""):'<p class="empty">No open bets.</p>'}</div>
 <p class="sec">Settled</p><div class="panel">${done.length?done.map(row).join(""):'<p class="empty">Nothing settled yet.</p>'}</div>
 <p class="note">${db&&uid?"Saved to your account, private to you.":"Saved on this device only."} Your bankroll start comes from My slip.</p>`}
-const TITLES={bets:"My bets",matches:"All matches",slip:"My slip",value:"Value checker",stats:"Stats"};
+const TITLES={bets:"My bets",matches:"All matches",tables:"League tables",slip:"My slip",value:"Value checker",stats:"Stats"};
 function render(){const c=catOf(view),isHome=view=="home";
 $("back").hidden=isHome;$("logo").hidden=!isHome;$("foot").hidden=!c;
 $("title").innerHTML=isHome?"Matchday <span>Predictor</span>":esc(c?c.t:TITLES[view]||"");
 $("live").textContent=live?"":"offline";
 $("fToday").setAttribute("aria-pressed",mode=="today");$("fHist").setAttribute("aria-pressed",mode=="hist");
-$("main").innerHTML=isHome?home():c?catView(c):view=="matches"?matchesView():view=="slip"?slipView():view=="value"?valueView():view=="stats"?statsView():view=="bets"?betsView():home()}
+$("main").innerHTML=isHome?home():c?catView(c):view=="matches"?matchesView():view=="tables"?tablesView():view=="slip"?slipView():view=="value"?valueView():view=="stats"?statsView():view=="bets"?betsView():home()}
 const APP=!window.claude;/* installed phone app / website: the phone's back button walks back through screens */
 let exitArmed=false,toastT=null;
 function toast(msg){let t=$("toast");if(!t){t=document.createElement("div");t.id="toast";t.setAttribute("role","status");t.style.cssText="position:fixed;left:50%;bottom:84px;transform:translateX(-50%);background:#f1f5f2;color:#0b120e;padding:10px 18px;border-radius:22px;font:600 15px Barlow,system-ui;z-index:20;box-shadow:0 4px 18px rgba(0,0,0,.4);max-width:90vw;text-align:center";document.body.appendChild(t)}t.textContent=msg;t.hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>{t.hidden=true},2000)}
