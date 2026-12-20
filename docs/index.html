@@ -68,6 +68,7 @@ button,input,select{font:inherit;color:inherit}
 .tip{background:var(--card);margin:0 0 12px;border-radius:2px;overflow:hidden}
 .tip .h{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:8px;padding:10px 14px;font:600 17px "Barlow Condensed"}
 .tip .h .lg{text-align:center;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tip .mlink{width:100%;border:0;color:inherit;cursor:pointer;text-align:inherit}.tip .mlink .a{text-align:right}.tip .mlink:active{filter:brightness(1.2)}
 .tip .m{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:8px;align-items:center;padding:12px 14px;background:var(--card2);font:800 21px/1.15 "Barlow Condensed"}
 .tip .m .a{text-align:right}
 .tip .m .s{font-size:22px;white-space:nowrap}
@@ -268,7 +269,7 @@ if(c.slip){if(v.some(x=>x===false)){n++}else if(v.every(x=>x===true)){n++;w++}}e
 /* ---------- rendering ---------- */
 function tipCard(x,showPct){const r=results[x.m.id],v=hit(x.t.k,r);
 return `<article class="tip"><div class="h"><span>${esc(x.m.t)}</span><span class="lg">${esc(x.m.lg)}</span><span title="${lab(r?v:null)}" aria-label="${lab(r?v:null)}">${r?(v===null?ICON.none:ico(v)):ICON.wait}</span></div>
-<div class="m"><span>${esc(x.m.h)}</span><span class="s">${r?r.h+"-"+r.a:"0-0"}</span><span class="a">${esc(x.m.a)}</span></div>
+<button class="m mlink" data-match="${esc(x.m.id)}" aria-label="Open ${esc(x.m.h)} v ${esc(x.m.a)}"><span>${esc(x.m.h)}</span><span class="s">${r?r.h+"-"+r.a:"0-0"}</span><span class="a">${esc(x.m.a)}</span></button>
 ${x.t.odds?`<div class="b"><div class="lab">${x.t.agree?"✓✓ ":""}${esc(x.t.lab)}<small>Our model ${pc(x.t.mp)}${x.t.pp!=null?" · Pinnacle "+pc(x.t.pp):""} · EV <b style="color:var(--win)">+${Math.round(x.t.ev*100)}%</b> · stake K${x.t.stake}${x.t.clv!=null?` · <b style="color:${x.t.clv>=0?"var(--win)":"var(--loss)"}">CLV ${x.t.clv>=0?"+":""}${Math.round(x.t.clv*100)}%</b>${x.t.clvAt?" ("+esc(x.t.clvAt)+")":""}`:""}${x.t.best&&x.t.best>x.t.odds+.005?` · best ${x.t.best.toFixed(2)} at ${esc(x.t.bestbk)}`:""}</small></div><div class="odd"><span>${x.t.odds.toFixed(2)}<small>${esc(x.t.bk)}</small></span></div></div></article>`:`<div class="b"><div class="lab">${esc(x.t.lab)}<small>Model ${pc(x.t.p)}${r&&r.hh!=null?" · HT "+r.hh+"-"+r.ha:""}</small></div><div class="odd"><span>${fo(x.t.p)}<small>fair odds</small></span></div></div></article>`}`}
 function slipBanner(c,list){if(!list.length)return"";const P=list.reduce((a,x)=>a*x.t.p,1),b=parseFloat(bank),st=b>0?Math.max(1,Math.round(b*c.slip[2])):0;
 const weak=list.some(x=>x.t.p<.6)&&c.k=="wins3";
@@ -331,6 +332,49 @@ ${R.ok?"":`<p class="note" style="color:#f0a35a">Only reached ${R.od.toFixed(2)}
 ${R.legs.map(x=>`<div class="mk"><span>${esc(x.t.lab)}<small>${esc(x.m.t)} · ${esc(x.m.h+" v "+x.m.a)} · ${esc(x.m.lg)}</small></span><span class="p">${pc(x.t.p)}<small>${x.real?"odds "+x.odds.toFixed(2):"about "+x.odds.toFixed(2)}</small></span></div>`).join("")}
 <p class="note">Odds marked "about" are estimates; your bookmaker's price may differ a little. Every extra leg lowers the chance the whole slip wins.</p>
 <div class="row" style="justify-content:center;margin:10px 0"><button class="btn" data-bcopy="1">Put on my slip</button></div>`}`}
+const dayOf=id=>days.find(d=>d.matches.some(x=>x.id==id));
+function f5(L){L=L||[];let w=0,d=0,l=0,gf=0,ga=0;L.forEach(r=>{gf+=r[3];ga+=r[4];r[3]>r[4]?w++:r[3]==r[4]?d++:l++});return{w,d,l,gf,ga,n:L.length,pts:3*w+d}}
+function posOf(tb,n){if(!tb)return null;const i=tb.rows.findIndex(r=>r[0]==n);return i<0?null:{pos:i+1,pts:tb.rows[i][7],p:tb.rows[i][1],of:tb.rows.length}}
+const ord=n=>n+(n%100>=11&&n%100<=13?"th":["th","st","nd","rd"][n%10]||"th");
+function mainPick(m){const A=analyse(m),g=k=>A.mk.find(t=>t.k==k);const H=g("1"),W=g("2");
+if(H&&H.p>=.55)return H;if(W&&W.p>=.55)return W;
+const dc=["1X","X2"].map(g).filter(Boolean).sort((a,b)=>b.p-a.p)[0];if(dc&&dc.p>=.72)return dc;
+return A.mk.filter(t=>t.k in FT&&t.k!="X"&&t.p<.97).sort((a,b)=>b.p-a.p)[0]}
+function reasons(m,t,d){const A=analyse(m),s=A.s,F=m.f,tb=d&&d.tb||{},R=[];const ok=(x,txt)=>R.push([x,txt]);
+const side=["1","1X","HS","H15"].includes(t.k)?"h":["2","X2","AS","A15"].includes(t.k)?"a":null;
+const me=side=="h"?m.h:m.a,them=side=="h"?m.a:m.h;
+if(own(m))ok(1,`Our model gives ${esc(m.h)} ${pc(s.H)}, draw ${pc(s.D)}, ${esc(m.a)} ${pc(s.A)}, and expects about ${A.lh.toFixed(1)} – ${A.la.toFixed(1)} goals.`);
+else ok(0,`We have little data on one of these teams, so these numbers lean on the bookmakers' prices. Trust this pick less.`);
+const pp=pinP(m,t.k),bo=bookOdds(m,t.k);
+if(pp!=null){const dlt=Math.round((t.p-pp)*100);ok(Math.abs(dlt)<=8?1:0,Math.abs(dlt)<=8?`Pinnacle, the sharpest bookmaker, agrees: it rates this ${pc(pp)} (ours ${pc(t.p)}).`:`Pinnacle disagrees: it rates this ${pc(pp)} against our ${pc(t.p)}. Be careful.`)}
+if(bo)ok(bo.odds*t.p>1.02?1:2,`${esc(bo.bk)} pays ${(+bo.odds).toFixed(2)}${bo.odds*t.p>1.02?`, more than our fair price ${fo(t.p)}, so there is value.`:`; our fair price is ${fo(t.p)}.`}`);
+if(F&&F.h&&F.a){const a=f5(F.h),b=f5(F.a);
+if(side){const x=side=="h"?a:b,y=side=="h"?b:a;ok(x.pts>=y.pts?1:0,`Form (last 5): ${esc(me)} ${x.w}W ${x.d}D ${x.l}L, scored ${x.gf}, conceded ${x.ga}; ${esc(them)} ${y.w}W ${y.d}D ${y.l}L, scored ${y.gf}, conceded ${y.ga}.`)}
+else if(t.k=="12")ok(a.d+b.d<=2?1:0,`Draws: ${esc(m.h)} drew ${a.d} and ${esc(m.a)} drew ${b.d} of their last 5. Our model gives the draw only ${pc(s.D)}.`);
+else{const gs=(a.gf+a.ga+b.gf+b.ga)/Math.max(1,a.n+b.n);const over=/^O|BTTS|HS|AS|H15|A15/.test(t.k);ok(over?(gs>=2.6?1:0):(gs<=2.4?1:0),`Goals in their recent games: ${esc(m.h)} matches averaged ${((a.gf+a.ga)/Math.max(1,a.n)).toFixed(1)}, ${esc(m.a)} matches ${((b.gf+b.ga)/Math.max(1,b.n)).toFixed(1)} goals.`)}
+const ph=posOf(tb[F.hl],F.hn),pa=posOf(tb[F.al],F.an);
+if(ph&&pa){if(F.hl==F.al){const gap=Math.abs(ph.pts-pa.pts),hi=ph.pos<pa.pos?"h":"a";ok(side?(hi==side?1:0):2,`Table: ${esc(m.h)} ${ord(ph.pos)} on ${ph.pts} pts, ${esc(m.a)} ${ord(pa.pos)} on ${pa.pts} pts (${gap} apart).`)}
+else ok(2,`Table: ${esc(m.h)} are ${ord(ph.pos)} in the ${esc(tb[F.hl].name)}, ${esc(m.a)} ${ord(pa.pos)} in the ${esc(tb[F.al].name)}.`)}
+if(F.hh&&F.hh.length){let w=0,dd=0,l=0,g=0;F.hh.forEach(([dt,x,y,g1,g2])=>{g+=g1+g2;const v=x==F.hn?g1-g2:g2-g1;v>0?w++:v<0?l++:dd++});
+if(side){const mw=side=="h"?w:l,tw=side=="h"?l:w;ok(mw>=tw?1:0,`Head to head (last ${F.hh.length}): ${esc(me)} won ${mw}, ${esc(them)} won ${tw}, ${dd} drawn.`)}
+else ok(2,`Head to head (last ${F.hh.length}): ${(g/F.hh.length).toFixed(1)} goals per game on average.`)}}
+if(side=="h")ok(1,`${esc(m.h)} are at home, which is worth roughly a quarter of a goal on average.`);
+if(side=="a")ok(2,`${esc(m.a)} are away from home, which makes it harder.`);
+ok(2,`Even so, there is a ${pc(1-t.p)} chance this pick loses.`);return R}
+function matchView(id){const m=findM(id),d=dayOf(id);if(!m)return '<div class="panel"><p class="empty">This game is no longer loaded.</p></div>';
+const A=analyse(m),s=A.s,r=results[m.id],t=mainPick(m),R=t?reasons(m,t,d):[],F=m.f;
+const ic=x=>x==1?'<b style="color:var(--win)">✓</b>':x==0?'<b style="color:#f0a35a">⚠</b>':'<b style="color:#9aa39c">•</b>';
+const others=A.mk.filter(x=>x.k in FT&&x.k!="X"&&t&&x.k!=t.k&&x.p>=.7&&x.p<.97).sort((a,b)=>b.p-a.p).slice(0,3);
+return `<article class="tip" style="margin-top:14px"><div class="h"><span>${esc(d?d.date.split("-").reverse().join("/"):"")} · ${esc(m.t)}</span><span class="lg">${esc(m.lg)}</span><span></span></div>
+<button class="m mlink" data-match="${esc(m.id)}" aria-label="Open ${esc(m.h)} v ${esc(m.a)}"><span>${esc(m.h)}</span><span class="s">${r?r.h+"-"+r.a:A.sc[0].s}</span><span class="a">${esc(m.a)}</span></button>
+<div class="panel" style="margin:0;border-radius:0"><div class="row" style="justify-content:space-between"><span>${esc(m.h)} ${pc(s.H)}</span><span>Draw ${pc(s.D)}</span><span>${esc(m.a)} ${pc(s.A)}</span></div><p class="note" style="margin-bottom:0">${r?`Final score ${r.h}-${r.a}${r.hh!=null?` (half time ${r.hh}-${r.ha})`:""}`:`Most likely score ${A.sc[0].s} · expected goals ${A.lh.toFixed(1)} – ${A.la.toFixed(1)}`}</p></div></article>
+${t?`<div class="panel"><p class="sec" style="margin-top:0">Our pick</p><div class="row" style="justify-content:space-between;align-items:center"><b style="font-size:20px">${esc(t.lab)}</b><span><b style="font-size:20px;color:var(--acc)">${pc(t.p)}</b><small class="note"> fair ${fo(t.p)}</small></span></div>
+${r?`<p style="margin:6px 0 0">${hit(t.k,r)===true?'<b style="color:var(--win)">✓ Won</b>':hit(t.k,r)===false?'<b style="color:var(--loss)">✗ Lost</b>':""}</p>`:""}
+<p class="sec" style="margin:14px 0 6px">Why</p>${R.map(([x,txt])=>`<div class="row" style="gap:8px;align-items:flex-start;margin:6px 0"><span style="min-width:16px">${ic(x)}</span><span>${txt}</span></div>`).join("")}
+<p class="note" style="margin:8px 0 0">✓ supports the pick · ⚠ counts against it · • for context</p>
+${others.length?`<p class="sec" style="margin:14px 0 6px">Also strong in this game</p>${others.map(x=>mkRow(m,x)).join("")}`:""}</div>`:""}
+${F?`<div class="panel">${m.lg=="Champions League"?'<p class="note" style="margin-top:0">Champions League game: the tables below are each team\'s own league.</p>':""}${formBlock(m,d).replace('<div style="padding:10px 0;border-top:1px solid var(--line)">','<div>')}</div>`:'<div class="panel"><p class="note" style="margin:0">Form, head to head and tables load with the morning update.</p></div>'}
+<details class="panel"><summary style="cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:700">All markets for this game</summary>${A.mk.map(x=>mkRow(m,x)).join("")}</details>`}
 function formChips(list){if(!list||!list.length)return '<span class="note">no recent games</span>';return list.slice(0,5).map(([d,opp,v,gf,ga,comp])=>{const r=gf>ga?"W":gf==ga?"D":"L",c=r=="W"?"var(--win)":r=="D"?"#9aa39c":"var(--loss)";return `<span title="${esc(d)} ${v=="H"?"v":"at"} ${esc(opp)} ${gf}-${ga} (${esc(comp)})" style="display:inline-flex;width:26px;height:26px;align-items:center;justify-content:center;border-radius:6px;background:${c};color:#0b0f0c;font-weight:700;font-size:13px;margin-right:3px">${r}</span>`}).join("")}
 function formList(list){return (list||[]).slice(0,5).map(([d,opp,v,gf,ga,comp])=>`<div class="note" style="margin:2px 0">${esc(d.slice(5).split("-").reverse().join("/"))} · ${v=="H"?"v":"at"} ${esc(opp)} <b style="color:var(--ink)">${gf}-${ga}</b>${comp?` · ${esc(comp)}`:""}</div>`).join("")}
 function tableRows(tb,hi,full){if(!tb)return "";const rows=tb.rows,idx=hi.map(n=>rows.findIndex(r=>r[0]==n)).filter(i=>i>=0);let show=rows.map((r,i)=>i);
@@ -347,10 +391,10 @@ function tablesView(){const d=todayDay(),tb=d&&d.tb;if(!tb||!Object.keys(tb).len
 const hi=[];(d.matches||[]).forEach(m=>{if(m.f){hi.push(m.f.hn,m.f.an)}});
 return `<p class="note" style="margin-top:14px">Tables for the leagues playing today. Teams playing today are highlighted.</p>`+Object.values(tb).map(t=>`<details class="panel"><summary style="cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:700">${esc(t.name)}</summary>${tableRows(t,hi,true)}</details>`).join("")}
 function matchesView(){const d=todayDay();if(!d)return '<p class="empty">No games loaded for today yet.</p>';
-return `<p class="note" style="margin-top:14px">Every market for every game. Tap a game to open it; tap + to add a tip to your slip.</p>`+[...d.matches].sort((a,b)=>a.t.localeCompare(b.t)).map(m=>{const A=analyse(m),s=A.s,o=openM.has(m.id),r=results[m.id];
+return `<p class="note" style="margin-top:14px">Tap the teams for the full match page (pick, reasons, form, head to head, tables). Tap ▼ for every market; + adds a tip to your slip.</p>`+[...d.matches].sort((a,b)=>a.t.localeCompare(b.t)).map(m=>{const A=analyse(m),s=A.s,o=openM.has(m.id),r=results[m.id];
 const src=(own(m)?`Own model`:`Not enough data: market numbers`)+(m.od&&m.od.pin?` · Pinnacle ${m.od.pin.map(x=>x.toFixed(2)).join(" / ")}`:"")+(m.od&&m.od.x1?` · 1xBet ${m.od.x1.map(x=>x.toFixed(2)).join(" / ")}`:"");
 return `<article class="tip"><button class="h" style="width:100%;border:0;background:none;cursor:pointer" data-open="${esc(m.id)}" aria-expanded="${o}"><span>${esc(m.t)}</span><span class="lg">${esc(m.lg)}</span><span>${o?"▲":"▼"}</span></button>
-<div class="m"><span>${esc(m.h)}</span><span class="s">${r?r.h+"-"+r.a:A.sc[0].s}</span><span class="a">${esc(m.a)}</span></div>
+<button class="m mlink" data-match="${esc(m.id)}" aria-label="Open ${esc(m.h)} v ${esc(m.a)}"><span>${esc(m.h)}</span><span class="s">${r?r.h+"-"+r.a:A.sc[0].s}</span><span class="a">${esc(m.a)}</span></button>
 <div class="panel" style="margin:0;border-radius:0"><div class="row" style="justify-content:space-between"><span>${esc(m.h)} ${pc(s.H)}</span><span>Draw ${pc(s.D)}</span><span>${esc(m.a)} ${pc(s.A)}</span></div><p class="note" style="margin-bottom:0">${src}${r?"":" · most likely score "+A.sc[0].s}</p>
 ${o?formBlock(m,d)+A.mk.map(x=>mkRow(m,x)).join(""):""}</div></article>`}).join("")}
 function slipView(){if(!slip.length)return '<div class="panel"><p class="empty">Your slip is empty. Add tips with + on All matches, or use "Put on my slip" in Safe 5 or Big 10.</p></div>';
@@ -398,10 +442,10 @@ return `<div class="kv" style="margin-top:14px"><div><b class="${S.pl>=0?"ok":"b
 const TITLES={builder:"Slip builder",bets:"My bets",matches:"All matches",tables:"League tables",slip:"My slip",value:"Value checker",stats:"Stats"};
 function render(){const c=catOf(view),isHome=view=="home";
 $("back").hidden=isHome;$("logo").hidden=!isHome;$("foot").hidden=!c;
-$("title").innerHTML=isHome?"Matchday <span>Predictor</span>":esc(c?c.t:TITLES[view]||"");
+$("title").innerHTML=isHome?"Matchday <span>Predictor</span>":esc(c?c.t:view.startsWith("match:")?"Match":TITLES[view]||"");
 $("live").textContent=live?"":"offline";
 $("fToday").setAttribute("aria-pressed",mode=="today");$("fHist").setAttribute("aria-pressed",mode=="hist");
-$("main").innerHTML=isHome?home():c?catView(c):view=="matches"?matchesView():view=="tables"?tablesView():view=="builder"?builderView():view=="slip"?slipView():view=="value"?valueView():view=="stats"?statsView():view=="bets"?betsView():home()}
+$("main").innerHTML=isHome?home():c?catView(c):view=="matches"?matchesView():view=="tables"?tablesView():view=="builder"?builderView():view.startsWith("match:")?matchView(view.slice(6)):view=="slip"?slipView():view=="value"?valueView():view=="stats"?statsView():view=="bets"?betsView():home()}
 const APP=!window.claude;/* installed phone app / website: the phone's back button walks back through screens */
 let exitArmed=false,toastT=null;
 function toast(msg){let t=$("toast");if(!t){t=document.createElement("div");t.id="toast";t.setAttribute("role","status");t.style.cssText="position:fixed;left:50%;bottom:84px;transform:translateX(-50%);background:#f1f5f2;color:#0b120e;padding:10px 18px;border-radius:22px;font:600 15px Barlow,system-ui;z-index:20;box-shadow:0 4px 18px rgba(0,0,0,.4);max-width:90vw;text-align:center";document.body.appendChild(t)}t.textContent=msg;t.hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>{t.hidden=true},2000)}
@@ -425,6 +469,7 @@ else if(b.dataset.pg){page=Math.max(0,page+Number(b.dataset.pg));render();window
 else if(b.dataset.open){const id=b.dataset.open;openM.has(id)?openM.delete(id):openM.add(id);render()}
 else if(b.dataset.add){const[id,k]=b.dataset.add.split("|");if(slip.some(s=>s.id==id&&s.k==k))slip=slip.filter(s=>!(s.id==id&&s.k==k));else{slip=slip.filter(s=>s.id!=id);slip.push({id,k})}ls.set("mdp-slip",slip);render()}
 else if(b.dataset.copy){const c=catOf(b.dataset.copy);slip=tipsFor(c,todayDay()).slice(0,c.vip?2:99).map(x=>({id:x.m.id,k:x.t.k}));ls.set("mdp-slip",slip);go("slip")}
+else if(b.dataset.match){go("match:"+b.dataset.match)}
 else if(b.dataset.target){bTarget=+b.dataset.target;ls.set("mdp-btarget",bTarget);render()}
 else if(b.dataset.bcopy){const R=buildSlip(bTarget);if(R&&R.legs.length){slip=R.legs.map(x=>({id:x.m.id,k:x.t.k}));ls.set("mdp-slip",slip);go("slip")}}
 else if(b.id=="sClear"){slip=[];ls.set("mdp-slip",slip);render()}
