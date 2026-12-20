@@ -19,7 +19,7 @@ ALIAS={'inter milano':'FC Internazionale Milano','atletico madrid':'Club Atléti
  'club brugge':'Club Brugge KV','sv 07 elversberg':'SV 07 Elversberg','racing santander':'Real Racing Club de Santander','malaga cf':'Málaga CF',
  'le mans fc':'Le Mans FC','estac troyes':'ESTAC Troyes','paris fc':'Paris FC','olympique lyon':'Olympique Lyonnais','stade brest 29':'Stade Brestois 29','bologna fc':'Bologna FC 1909','athletic bilbao':'Athletic Club','parma calcio':'Parma Calcio 1913',
  'basaksehir':'İstanbul Başakşehir','istanbul basaksehir':'İstanbul Başakşehir','erzurum bb':'Erzurumspor','amed sk':'Amedspor','az alkmaar':'AZ','goztepe':'Göztepe',
- 'queens park rangers':'Queens Park Rangers FC','wrexham afc':'Wrexham AFC','kasimpasa':'Kasımpaşa SK','rizespor':'Çaykur Rizespor','man city':'Manchester City FC','man united':'Manchester United FC'}
+ 'queens park rangers':'Queens Park Rangers FC','wrexham afc':'Wrexham AFC','kasimpasa':'Kasımpaşa SK','rizespor':'Çaykur Rizespor','man city':'Manchester City FC','fc twente enschede':"FC Twente '65",'fc twente':"FC Twente '65",'twente':"FC Twente '65",'man united':'Manchester United FC'}
 def strip(s): return re.sub(r'\s*\([A-Z]{3}\)$','',s).strip()
 def norm(s):
     s=unicodedata.normalize('NFKD',strip(s)).encode('ascii','ignore').decode().lower()
@@ -68,6 +68,9 @@ def resolve(name):
     if n in knorm: return knorm[n]
     c=difflib.get_close_matches(n,list(knorm),n=1,cutoff=0.72)
     if c: return knorm[c[0]]
+    tn=set(n.replace('-',' ').split())
+    sub=[k for k in knorm if tn and (tn<=set(k.replace('-',' ').split()) or set(k.replace('-',' ').split())<=tn) and len(max(tn,key=len))>=3]
+    if len(sub)==1: return knorm[sub[0]]
     unmatched.append(name); return name
 for (d,lg,h,a,hg,ag) in R:
     matches.append((d,'uefa.cl' if lg=='ucl' else lg,resolve(h),resolve(a),hg,ag))

@@ -45,7 +45,7 @@ def norm(s):
              "m'gladbach": "gladbach", "monchengladbach": "gladbach", "mgladbach": "gladbach", "dortmund": "dortmund",
              "athletic": "bilbao", "ath": "", "espanol": "espanyol", "sp": "sporting", "lisbon": "", "fenerbahce": "fenerbahce",
              "cologne": "koln", "koeln": "koln", "qpr": "queens park rangers", "basaksehir": "buyuksehyr", "goztepe": "goztep",
-             "amed": "amedspor", "istanbul": "", "bb": "", "fsv": "", "05": "", "04": ""}
+             "amed": "amedspor", "vitoria": "guimaraes", "istanbul": "", "bb": "", "fsv": "", "05": "", "04": ""}
     out = []
     for w in s.split():
         if w in stop:
