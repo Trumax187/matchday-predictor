@@ -238,6 +238,7 @@ co:'<svg viewBox="0 0 40 40"><path d="M10 35V6l14 5-14 5"/><path d="M6 35h28"/><
 cd:'<svg viewBox="0 0 40 40"><rect x="9" y="8" width="14" height="20" rx="2" transform="rotate(-10 16 18)"/><rect x="18" y="12" width="14" height="20" rx="2" transform="rotate(10 25 22)"/></svg>',
 gs:'<svg viewBox="0 0 40 40"><circle cx="20" cy="11" r="5"/><path d="M11 35c0-8 4-14 9-14s9 6 9 14"/><circle cx="31" cy="31" r="4"/></svg>',
 vip:'<svg viewBox="0 0 40 40"><path d="M20 5l4.5 9.5 10.5 1.2-7.8 7.1 2.2 10.4L20 28l-9.4 5.2 2.2-10.4-7.8-7.1 10.5-1.2z"/></svg>',
+sb:'<svg viewBox="0 0 40 40"><rect x="9" y="5" width="22" height="30" rx="2"/><path d="M14 13h12M14 19h12M14 25h7"/><path d="M27 29l3 3 5-6"/></svg>',
 tb:'<svg viewBox="0 0 40 40"><rect x="6" y="7" width="28" height="26" rx="2"/><path d="M6 14h28M6 21h28M6 28h28M13 7v26"/></svg>',
 mt:'<svg viewBox="0 0 40 40"><rect x="5" y="8" width="30" height="24" rx="2"/><path d="M20 8v24M5 15h5v10H5M35 15h-5v10h5"/><circle cx="20" cy="20" r="3.5"/></svg>',
 sl:'<svg viewBox="0 0 40 40"><rect x="7" y="5" width="26" height="30" rx="3"/><path d="M13 13h14M13 20h14M13 27h8"/></svg>',
@@ -303,9 +304,33 @@ return `${st}<div class="hero"><p class="big">${esc(greet())}</p><p>${d?`${d.mat
 ${vp.length?`<button class="tile hot" data-go="vip" style="width:100%;min-height:0;flex-direction:row;justify-content:space-between;text-align:left;padding:14px 16px;margin-top:10px"><span><span class="nm">★ Your top ${vp.length} today</span><br><span class="rec">Best pick: ${esc(vp[0].t.lab)} · ${pc(vp[0].t.p)}</span></span><span class="nm" style="color:var(--acc)">Open ›</span></button>`:""}
 <div class="hero" style="padding-top:4px"><p class="big" style="font-size:22px">${d?`Today: <b>${d.matches.length}</b> games`:"Tips load each morning"}</p><p>${list.length?`Safe 5 has a <b style="color:var(--acc)">${pc(P)}</b> chance to win today.`:""} Safe 5 record: ${r.n?`${r.w}/${r.n} days won`:"starts today"}.</p></div>
 <div class="grid">${CATS.map(c=>{const rr=record(c,30);return tile(c.k,c.t,c.i,rr.n?`<b>${rr.w}/${rr.n}</b> won`:`${tipsFor(c,d).length} today`,c.hot)}).join("")}</div>
-<p class="sec">Tools</p><div class="grid">${tile("matches","All matches","mt",(d?d.matches.length:0)+" today")}${tile("tables","League tables","tb",d&&d.tb?Object.keys(d.tb).length+" leagues":"")}${tile("slip","My slip","sl",slip.length+" picks")}${tile("value","Value checker","vc","vs your odds")}${tile("bets","My bets","bk",(()=>{const S=betsSummary();return S.w+S.l?`<b>${money(S.pl,0)}</b> so far`:"track your K50"})())}${tile("stats","Stats","st","honest record")}</div>`}
+<p class="sec">Tools</p><div class="grid">${tile("matches","All matches","mt",(d?d.matches.length:0)+" today")}${tile("builder","Slip builder","sb","pick your odds")}${tile("tables","League tables","tb",d&&d.tb?Object.keys(d.tb).length+" leagues":"")}${tile("slip","My slip","sl",slip.length+" picks")}${tile("value","Value checker","vc","vs your odds")}${tile("bets","My bets","bk",(()=>{const S=betsSummary();return S.w+S.l?`<b>${money(S.pl,0)}</b> so far`:"track your K50"})())}${tile("stats","Stats","st","honest record")}</div>`}
 
 function mkRow(m,x,showMatch){const on=slip.some(s=>s.id==m.id&&s.k==x.k);return `<div class="mk"><span>${esc(x.lab)}<small>${showMatch?esc(m.h+" v "+m.a)+" · ":""}${esc(x.c)}</small></span><span class="p">${pc(x.p)}<small>fair ${fo(x.p)}</small></span><button class="add" data-add="${esc(m.id)}|${x.k}" aria-pressed="${on}" aria-label="Add to slip">${on?"✓":"+"}</button></div>`}
+let bTarget=+ls.get("mdp-btarget",2)||2;
+function started(m){const[h,mi]=(m.t||"00:00").split(":").map(Number),n=new Date();return n.getHours()*60+n.getMinutes()>=h*60+mi-5}
+function buildSlip(target){const d=todayDay();if(!d)return null;const picks=[];
+d.matches.forEach(m=>{if(started(m)||!own(m))return;const A=analyse(m);A.mk.forEach(t=>{if(!(t.k in FT)||t.k=="X"||t.p<.7||t.p>.97)return;
+const pp=pinP(m,t.k);if(pp!=null&&Math.abs(pp-t.p)>.08)return;
+if(m.f&&(t.k=="1"||t.k=="2")){const L=(t.k=="1"?m.f.h:m.f.a)||[];if(L.filter(r=>r[3]<r[4]).length>=3)return}
+const bo=bookOdds(m,t.k),odds=bo?+bo.odds:Math.max(1.01,Math.round(100*.94/t.p)/100);if(odds<1.06)return;
+picks.push({m,t,odds,real:!!bo,cost:-Math.log(t.p)/Math.log(odds)+(pp!=null?-.02:0)})})});
+picks.sort((a,b)=>a.cost-b.cost);const legs=[],used=new Set();let od=1,ch=1;
+while(od<target*0.98&&legs.length<8){const free=picks.filter(x=>!used.has(x.m.id));if(!free.length)break;const need=target/od;
+const fin=free.filter(x=>x.odds>=need*0.97).sort((a,b)=>b.t.p-a.t.p)[0];
+const f0=free[0],x=fin&&(f0.odds>=need*0.97||fin.t.p>=Math.pow(f0.t.p,Math.log(need)/Math.log(f0.odds)))?fin:f0;
+used.add(x.m.id);legs.push(x);od*=x.odds;ch*=x.t.p}
+return{legs,od,ch,ok:od>=target*0.97}}
+function builderView(){const d=todayDay();if(!d)return '<div class="panel"><p class="empty">No games loaded for today yet.</p></div>';
+const R=buildSlip(bTarget);
+return `<div class="panel" style="margin-top:14px"><p class="note" style="margin-top:0">Pick the total odds you want. I choose the safest legs to reach it: only games our model covers well, where our number and Pinnacle's agree, the team isn't in bad form, and the game hasn't started.</p>
+<div class="row" style="gap:8px;flex-wrap:wrap">${[1.5,2,3,5].map(v=>`<button class="btn" data-target="${v}" style="${v==bTarget?"background:var(--acc);color:#0b0f0c":""}">${v.toFixed(1)}</button>`).join("")}</div></div>
+${!R.legs.length?'<div class="panel"><p class="empty">No safe legs left today. Games may have started; try again tomorrow morning.</p></div>':`
+<div class="panel"><div class="row" style="justify-content:space-between"><span>Total odds (about)</span><b>${R.od.toFixed(2)}</b></div><div class="row" style="justify-content:space-between"><span>Chance all ${R.legs.length} win (our model)</span><b>${pc(R.ch)}</b></div><div class="row" style="justify-content:space-between"><span>K5 stake returns</span><b>K${(5*R.od).toFixed(2)}</b></div>
+${R.ok?"":`<p class="note" style="color:#f0a35a">Only reached ${R.od.toFixed(2)}: not enough safe legs left today for ${bTarget.toFixed(1)}.</p>`}</div>
+${R.legs.map(x=>`<div class="mk"><span>${esc(x.t.lab)}<small>${esc(x.m.t)} · ${esc(x.m.h+" v "+x.m.a)} · ${esc(x.m.lg)}</small></span><span class="p">${pc(x.t.p)}<small>${x.real?"odds "+x.odds.toFixed(2):"about "+x.odds.toFixed(2)}</small></span></div>`).join("")}
+<p class="note">Odds marked "about" are estimates; your bookmaker's price may differ a little. Every extra leg lowers the chance the whole slip wins.</p>
+<div class="row" style="justify-content:center;margin:10px 0"><button class="btn" data-bcopy="1">Put on my slip</button></div>`}`}
 function formChips(list){if(!list||!list.length)return '<span class="note">no recent games</span>';return list.slice(0,5).map(([d,opp,v,gf,ga,comp])=>{const r=gf>ga?"W":gf==ga?"D":"L",c=r=="W"?"var(--win)":r=="D"?"#9aa39c":"var(--loss)";return `<span title="${esc(d)} ${v=="H"?"v":"at"} ${esc(opp)} ${gf}-${ga} (${esc(comp)})" style="display:inline-flex;width:26px;height:26px;align-items:center;justify-content:center;border-radius:6px;background:${c};color:#0b0f0c;font-weight:700;font-size:13px;margin-right:3px">${r}</span>`}).join("")}
 function formList(list){return (list||[]).slice(0,5).map(([d,opp,v,gf,ga,comp])=>`<div class="note" style="margin:2px 0">${esc(d.slice(5).split("-").reverse().join("/"))} · ${v=="H"?"v":"at"} ${esc(opp)} <b style="color:var(--ink)">${gf}-${ga}</b>${comp?` · ${esc(comp)}`:""}</div>`).join("")}
 function tableRows(tb,hi,full){if(!tb)return "";const rows=tb.rows,idx=hi.map(n=>rows.findIndex(r=>r[0]==n)).filter(i=>i>=0);let show=rows.map((r,i)=>i);
@@ -316,6 +341,7 @@ return `<div style="padding:10px 0;border-top:1px solid var(--line)"><p class="s
 <div class="row" style="justify-content:space-between;align-items:center"><span style="min-width:40%">${esc(m.h)}</span><span>${formChips(F.h)}</span></div>
 <div class="row" style="justify-content:space-between;align-items:center;margin-top:4px"><span style="min-width:40%">${esc(m.a)}</span><span>${formChips(F.a)}</span></div>
 <details style="margin-top:6px"><summary class="note" style="cursor:pointer">Scores</summary><p class="note" style="margin:6px 0 2px"><b>${esc(m.h)}</b></p>${formList(F.h)}<p class="note" style="margin:8px 0 2px"><b>${esc(m.a)}</b></p>${formList(F.a)}</details>
+${F.hh&&F.hh.length?`<p class="sec" style="margin:12px 0 4px">Head to head (last ${F.hh.length})</p>${(()=>{let w=0,d=0,l=0;F.hh.forEach(([dt,x,y,g1,g2])=>{const me=x==F.hn?g1-g2:g2-g1;me>0?w++:me<0?l++:d++});return `<p class="note" style="margin:0 0 4px">${esc(m.h)} ${w} won · ${d} drawn · ${esc(m.a)} ${l} won</p>`})()}${F.hh.map(([dt,x,y,g1,g2,comp])=>`<div class="note" style="margin:2px 0">${esc(dt.split("-").reverse().join("/"))} · ${esc(x)} <b style="color:var(--ink)">${g1}-${g2}</b> ${esc(y)}${comp?` · ${esc(comp)}`:""}</div>`).join("")}`:F.hh?'<p class="note" style="margin:10px 0 0">No meetings between these teams in our last three seasons of data.</p>':""}
 ${same?`<p class="sec" style="margin:12px 0 0">${esc(tb[F.hl].name)} table</p>${tableRows(tb[F.hl],[F.hn,F.an],false)}`:[[F.hl,F.hn],[F.al,F.an]].filter(([l])=>tb[l]).map(([l,n])=>`<p class="sec" style="margin:12px 0 0">${esc(tb[l].name)}</p>${tableRows(tb[l],[n],false)}`).join("")}</div>`}
 function tablesView(){const d=todayDay(),tb=d&&d.tb;if(!tb||!Object.keys(tb).length)return '<div class="panel"><p class="empty">League tables load with the morning update.</p></div>';
 const hi=[];(d.matches||[]).forEach(m=>{if(m.f){hi.push(m.f.hn,m.f.an)}});
@@ -369,13 +395,13 @@ return `<div class="kv" style="margin-top:14px"><div><b class="${S.pl>=0?"ok":"b
 <p class="sec">Open bets</p><div class="panel">${open.length?open.map(row).join(""):'<p class="empty">No open bets.</p>'}</div>
 <p class="sec">Settled</p><div class="panel">${done.length?done.map(row).join(""):'<p class="empty">Nothing settled yet.</p>'}</div>
 <p class="note">${db&&uid?"Saved to your account, private to you.":"Saved on this device only."} Your bankroll start comes from My slip.</p>`}
-const TITLES={bets:"My bets",matches:"All matches",tables:"League tables",slip:"My slip",value:"Value checker",stats:"Stats"};
+const TITLES={builder:"Slip builder",bets:"My bets",matches:"All matches",tables:"League tables",slip:"My slip",value:"Value checker",stats:"Stats"};
 function render(){const c=catOf(view),isHome=view=="home";
 $("back").hidden=isHome;$("logo").hidden=!isHome;$("foot").hidden=!c;
 $("title").innerHTML=isHome?"Matchday <span>Predictor</span>":esc(c?c.t:TITLES[view]||"");
 $("live").textContent=live?"":"offline";
 $("fToday").setAttribute("aria-pressed",mode=="today");$("fHist").setAttribute("aria-pressed",mode=="hist");
-$("main").innerHTML=isHome?home():c?catView(c):view=="matches"?matchesView():view=="tables"?tablesView():view=="slip"?slipView():view=="value"?valueView():view=="stats"?statsView():view=="bets"?betsView():home()}
+$("main").innerHTML=isHome?home():c?catView(c):view=="matches"?matchesView():view=="tables"?tablesView():view=="builder"?builderView():view=="slip"?slipView():view=="value"?valueView():view=="stats"?statsView():view=="bets"?betsView():home()}
 const APP=!window.claude;/* installed phone app / website: the phone's back button walks back through screens */
 let exitArmed=false,toastT=null;
 function toast(msg){let t=$("toast");if(!t){t=document.createElement("div");t.id="toast";t.setAttribute("role","status");t.style.cssText="position:fixed;left:50%;bottom:84px;transform:translateX(-50%);background:#f1f5f2;color:#0b120e;padding:10px 18px;border-radius:22px;font:600 15px Barlow,system-ui;z-index:20;box-shadow:0 4px 18px rgba(0,0,0,.4);max-width:90vw;text-align:center";document.body.appendChild(t)}t.textContent=msg;t.hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>{t.hidden=true},2000)}
@@ -399,6 +425,8 @@ else if(b.dataset.pg){page=Math.max(0,page+Number(b.dataset.pg));render();window
 else if(b.dataset.open){const id=b.dataset.open;openM.has(id)?openM.delete(id):openM.add(id);render()}
 else if(b.dataset.add){const[id,k]=b.dataset.add.split("|");if(slip.some(s=>s.id==id&&s.k==k))slip=slip.filter(s=>!(s.id==id&&s.k==k));else{slip=slip.filter(s=>s.id!=id);slip.push({id,k})}ls.set("mdp-slip",slip);render()}
 else if(b.dataset.copy){const c=catOf(b.dataset.copy);slip=tipsFor(c,todayDay()).slice(0,c.vip?2:99).map(x=>({id:x.m.id,k:x.t.k}));ls.set("mdp-slip",slip);go("slip")}
+else if(b.dataset.target){bTarget=+b.dataset.target;ls.set("mdp-btarget",bTarget);render()}
+else if(b.dataset.bcopy){const R=buildSlip(bTarget);if(R&&R.legs.length){slip=R.legs.map(x=>({id:x.m.id,k:x.t.k}));ls.set("mdp-slip",slip);go("slip")}}
 else if(b.id=="sClear"){slip=[];ls.set("mdp-slip",slip);render()}
 else if(b.id=="pinGo"){if(($("pinIn").value||"")==PIN){vipOpen=true;render()}else{$("pinIn").value="";toast("Wrong PIN")}}
 else if(b.id=="savePin"){const v=($("setPin").value||"").trim();if(v.length<4){toast("Use at least 4 digits");return}PIN=v;ls.set("mdp-pin",PIN);vipOpen=true;toast("PIN saved");render()}

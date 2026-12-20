@@ -203,7 +203,9 @@ if ARGS.predict:
             return r
         F={};used=set()
         for (i,t,h,a,p,hn,an) in today:
-            F[i]={'h':last5(h),'a':last5(a),'hl':lg_of(h),'al':lg_of(a),'hn':short(h),'an':short(a)}
+            mt=sorted([m for m in real if {m[2],m[3]}=={h,a}],key=lambda m:m[0])[-5:]
+            F[i]={'h':last5(h),'a':last5(a),'hl':lg_of(h),'al':lg_of(a),'hn':short(h),'an':short(a),
+                  'hh':[[d,short(x),short(y),g1,g2,LGN.get(l,l)] for d,l,x,y,g1,g2 in reversed(mt)]}
             used.update(x for x in (lg_of(h),lg_of(a)) if x in LGN and x!='uefa.cl')
         s0=f'{_y}-07-01';T={}
         for lg in sorted(used):
