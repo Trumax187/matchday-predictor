@@ -1,0 +1,78 @@
+"""Refit the app's per-tip calibration (system/cal) from fdbacktest.py walk-forward predictions.
+
+  python3 fdcalib.py preds.json cal_new.json [--rho -0.04] [--old old_cal.json]
+Fits Dixon-Coles rho by exact-score likelihood (unless --rho), then a Platt slope/intercept on log-odds for each
+tip key the app calibrates, using the same market formulas as calib.py / the app. Validates out of sample:
+fit on the first half of games, score on the second half, against the current calibration if --old is given.
+"""
+import json, math, sys
+import numpy as np
+from scipy.optimize import minimize
+sys.argv, A = sys.argv[:1], sys.argv[:]
+exec(open(__file__.replace("fdcalib.py", "fdbacktest.py")).read().split("if __name__")[0])
+
+KEYS = ["1", "X", "2", "O15", "O25", "U35", "BTTS", "HS", "AS", "H15", "A15", "HT00", "HTU15", "HTX"]
+FTF = {"1": lambda h, a: h > a, "X": lambda h, a: h == a, "2": lambda h, a: a > h, "O15": lambda h, a: h + a > 1, "O25": lambda h, a: h + a > 2,
+       "U35": lambda h, a: h + a < 4, "BTTS": lambda h, a: h > 0 and a > 0, "HS": lambda h, a: h > 0, "AS": lambda h, a: a > 0,
+       "H15": lambda h, a: h > 1, "A15": lambda h, a: a > 1, "HT00": lambda h, a: h + a == 0, "HTU15": lambda h, a: h + a < 2, "HTX": lambda h, a: h == a}
+
+def raw(lh, la, rho):
+    g = grid(lh, la, rho); S = lambda f: sum(g[i][j] for i in range(11) for j in range(11) if f(i, j))
+    r = {k: S(FTF[k]) for k in KEYS if not k.startswith("HT")}
+    hh, ha = lh * .45, la * .45; t = hh + ha; e = math.exp(-t)
+    r["HT00"] = e; r["HTU15"] = e * (1 + t)
+    r["HTX"] = sum(math.exp(-hh) * hh ** k / F[k] * math.exp(-ha) * ha ** k / F[k] for k in range(9))
+    return r
+
+def lg(p): p = min(max(p, 1e-4), 1 - 1e-4); return math.log(p / (1 - p))
+def sig(z): return 1 / (1 + math.exp(-z))
+def platt(X, Y):
+    X, Y = np.array(X), np.array(Y)
+    f = lambda v: -np.sum(Y * np.log(np.clip(1 / (1 + np.exp(-(v[0] * X + v[1]))), 1e-9, 1)) + (1 - Y) * np.log(np.clip(1 - 1 / (1 + np.exp(-(v[0] * X + v[1]))), 1e-9, 1)))
+    r = minimize(f, [1, 0]); return [round(float(r.x[0]), 3), round(float(r.x[1]), 3)]
+
+def rows(P, rho):
+    out = []
+    for m in P:
+        R = raw(m["lh"], m["la"], rho); y = {}
+        for k in KEYS:
+            if k.startswith("HT"):
+                if m.get("hh") is None: continue
+                y[k] = 1 if FTF[k](m["hh"], m["ha"]) else 0
+            else: y[k] = 1 if FTF[k](m["hg"], m["ag"]) else 0
+        out.append((R, y))
+    return out
+
+def apply(R, keys):  # as the app: 1/X/2 calibrated separately then renormalised
+    c = {k: (sig(keys[k][0] * lg(R[k]) + keys[k][1]) if k in keys else R[k]) for k in KEYS}
+    t = c["1"] + c["X"] + c["2"]; c["1"] /= t; c["X"] /= t; c["2"] /= t; return c
+
+def fitkeys(D):
+    return {k: platt([lg(R[k]) for R, y in D if k in y], [y[k] for R, y in D if k in y]) for k in KEYS}
+
+def score(D, keys):
+    out = {}
+    for k in KEYS:
+        L = [(apply(R, keys)[k] if keys is not None else R[k], y[k]) for R, y in D if k in y]
+        out[k] = sum(-math.log(max(p if v else 1 - p, 1e-9)) for p, v in L) / len(L)
+    return out
+
+if __name__ == "__main__":
+    P = json.load(open(A[1])); out = A[2]
+    rho = float(A[A.index("--rho") + 1]) if "--rho" in A else None
+    if rho is None:
+        best = max(np.arange(-0.3, 0.31, 0.02), key=lambda r: sum(math.log(max(grid(m["lh"], m["la"], r)[min(m["hg"], 10)][min(m["ag"], 10)], 1e-12)) for m in P))
+        rho = round(float(best), 2)
+    print("rho", rho, "games", len(P))
+    h = len(P) // 2
+    Dn_tr, Dn_te = rows(P[:h], rho), rows(P[h:], rho)
+    new_half = fitkeys(Dn_tr); s_new = score(Dn_te, new_half); s_raw = score(Dn_te, None)
+    if "--old" in A:
+        old = json.load(open(A[A.index("--old") + 1])); s_old = score(rows(P[h:], old["rho"]), old["keys"])
+    print(f"{'tip':6} {'raw':>7} {'new cal':>8}" + (f" {'current':>8}" if "--old" in A else "") + "   (log loss on the later half, lower is better)")
+    for k in KEYS: print(f"{k:6} {s_raw[k]:7.4f} {s_new[k]:8.4f}" + (f" {s_old[k]:8.4f}" if "--old" in A else ""))
+    tot = lambda s: sum(s.values())
+    print(f"total  {tot(s_raw):7.4f} {tot(s_new):8.4f}" + (f" {tot(s_old):8.4f}" if "--old" in A else ""))
+    keys = fitkeys(Dn_tr + Dn_te)
+    cal = {"rho": rho, "keys": keys, "n": len(P), "groups": {}, "note": f"Per-tip calibration [slope, intercept on log-odds] fitted on {len(P):,} walk-forward games ({P[0]['d']} to {P[-1]['d']}, 13 leagues, football-data.co.uk) with Dixon-Coles rho {rho}; complements are 1 minus their pair."}
+    json.dump(cal, open(out, "w"), indent=1); print("wrote", out)
