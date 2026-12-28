@@ -57,8 +57,8 @@ where Pinnacle has none), stake against the money in the account, games already 
 ### Club names
 Each source spells clubs its own way, and a wrong link is silent: Sporting Lisbon's result once went to Sporting Gijón, Vicenza's to Venezia, and
 Manchester City was given Manchester United's corners. So a name is only linked inside its own league, never when two clubs are close, and anything
-unclear is reported by the morning task instead of guessed. Checked on 28 December 2026: 354 finished games from the feeds match the sheets on both
-clubs and the score, none wrong.
+unclear is reported by the morning task instead of guessed. Checked on 28 December 2026: 180 different finished games from the feeds match the sheets
+on both clubs and the score, none wrong, and all 96 clubs in the five main leagues have the same wins, draws and losses as the official tables.
 
 ### Data and privacy
 - The phone app only **reads** public match data from Supabase (read-only key). Nobody can change it from the app.
