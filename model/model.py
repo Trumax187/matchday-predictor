@@ -19,7 +19,8 @@ ALIAS={'inter milano':'FC Internazionale Milano','atletico madrid':'Club Atléti
  'club brugge':'Club Brugge KV','sv 07 elversberg':'SV 07 Elversberg','racing santander':'Real Racing Club de Santander','malaga cf':'Málaga CF',
  'le mans fc':'Le Mans FC','estac troyes':'ESTAC Troyes','paris fc':'Paris FC','olympique lyon':'Olympique Lyonnais','stade brest 29':'Stade Brestois 29','bologna fc':'Bologna FC 1909','athletic bilbao':'Athletic Club','parma calcio':'Parma Calcio 1913',
  'basaksehir':'İstanbul Başakşehir','istanbul basaksehir':'İstanbul Başakşehir','erzurum bb':'Erzurumspor','amed sk':'Amedspor','az alkmaar':'AZ','goztepe':'Göztepe',
- 'queens park rangers':'Queens Park Rangers FC','wrexham afc':'Wrexham AFC','kasimpasa':'Kasımpaşa SK','rizespor':'Çaykur Rizespor','man city':'Manchester City FC','fc twente enschede':"FC Twente '65",'fc twente':"FC Twente '65",'twente':"FC Twente '65",'man united':'Manchester United FC'}
+ 'queens park rangers':'Queens Park Rangers FC','wrexham afc':'Wrexham AFC','kasimpasa':'Kasımpaşa SK','rizespor':'Çaykur Rizespor','man city':'Manchester City FC','fc twente enschede':"FC Twente '65",'fc twente':"FC Twente '65",'twente':"FC Twente '65",'man united':'Manchester United FC',
+ 'sporting lisbon':'Sporting Clube de Portugal','cologne':'1. FC Köln','gladbach':'Borussia Mönchengladbach','brest':'Stade Brestois 29','lyon':'Olympique Lyonnais','rennes':'Stade Rennais FC 1901','lens':'Racing Club de Lens','psg':'Paris Saint-Germain FC','inter':'FC Internazionale Milano','inter milan':'FC Internazionale Milano','bologna':'Bologna FC 1909'}
 def strip(s): return re.sub(r'\s*\([A-Z]{3}\)$','',s).strip()
 def norm(s):
     s=unicodedata.normalize('NFKD',strip(s)).encode('ascii','ignore').decode().lower()
@@ -58,29 +59,48 @@ team_lg=tl
 known=sorted({x[2] for x in matches}|{x[3] for x in matches})
 knorm={norm(k):k for k in known}
 unmatched=[]
-def resolve(name):
-    k=name.lower()
-    if k in ALIAS:
-        t=ALIAS[k]
-        if norm(t) in knorm: return knorm[norm(t)]
-        return t  # new team with no history
-    n=norm(name)
-    if n in knorm: return knorm[n]
-    c=difflib.get_close_matches(n,list(knorm),n=1,cutoff=0.72)
-    if c: return knorm[c[0]]
-    tn=set(n.replace('-',' ').split())
-    sub=[k for k in knorm if tn and (tn<=set(k.replace('-',' ').split()) or set(k.replace('-',' ').split())<=tn) and len(max(tn,key=len))>=3]
-    if len(sub)==1: return knorm[sub[0]]
-    unmatched.append(name); return name
+# Clubs in each league this season. A feed name may only be linked to a club in its own league: loose matching across
+# leagues once sent Sporting Lisbon's result to Sporting Gijon.
+cur={};_prev={}
+for (d,lg,h,a,x,y) in matches:
+    if lg=='uefa.cl': continue
+    if d>=f'{_y}-07-01': cur.setdefault(lg,set()).update((h,a))
+    elif d>=f'{_y-1}-07-01': _prev.setdefault(lg,set()).update((h,a))
+for lg,v in _prev.items():
+    if len(cur.get(lg,()))<10: cur.setdefault(lg,set()).update(v)      # new season not started, or its sheet is missing
+euro={t for l in ('en.1','es.1','it.1','de.1','fr.1','pt.1','nl.1','tr.1','at.1') for t in cur.get(l,())}|{t for m in matches if m[1]=='uefa.cl' for t in m[2:4]}
+def _alias(name):
+    t=ALIAS.get(name.lower());return knorm.get(norm(t),t) if t else None
+def _in(name,pool):
+    """(club, score) for a feed name inside one set of clubs, or (None, 0) when unsure"""
+    t=_alias(name)
+    if t: return (t,1.0) if t in pool else (None,0.0)
+    n=norm(name);pn={norm(c):c for c in pool}
+    if n in pn: return pn[n],1.0
+    c=difflib.get_close_matches(n,list(pn),n=1,cutoff=0.8)
+    if c: return pn[c[0]],difflib.SequenceMatcher(None,n,c[0]).ratio()
+    tn=set(n.split());sub=[q for q in pn if tn and (tn<=set(q.split()) or set(q.split())<=tn) and len(max(tn,key=len))>=3]
+    return (pn[sub[0]],0.8) if len(sub)==1 else (None,0.0)
+def resolve(name,lg=None):
+    t=_in(name,cur[lg] if lg in cur else euro)[0] or _alias(name) or knorm.get(norm(name))
+    if t: return t
+    unmatched.append(name);return name      # reported by the morning task, never guessed
+def resolve_pair(h,a):
+    """today's games carry no league code: use the league where both clubs are found, else the European list"""
+    best=(0,None)
+    for lg,pool in cur.items():
+        (H,s1),(A,s2)=_in(h,pool),_in(a,pool)
+        if H and A and H!=A and s1+s2>best[0]: best=(s1+s2,(H,A))
+    return best[1] or (resolve(h),resolve(a))
 _seen={(m[0],m[2],m[3]) for m in matches}
 def _dup(d,h,a):
     D=dt.date.fromisoformat(d)
     return any(((D+dt.timedelta(days=k)).isoformat(),h,a) in _seen for k in (-1,0,1))
 for (d,lg,h,a,hg,ag) in R:
-    H,A=resolve(h),resolve(a)
+    H,A=resolve(h,lg),resolve(a,lg)
     if _dup(d,H,A): continue          # already in the full history (football-data)
     matches.append((d,'uefa.cl' if lg=='ucl' else lg,H,A,hg,ag));_seen.add((d,H,A))
-today=[(i,t,resolve(h),resolve(a),p,h,a) for (i,t,h,a,p) in TODAY]
+today=[(i,t,*resolve_pair(h,a),p,h,a) for (i,t,h,a,p) in TODAY]
 # ---- season standings fill the gap between our match data and today
 if ARGS.standings:
     _asof=dt.date.fromisoformat(ARGS.asof) if ARGS.asof else dt.date.today()
@@ -88,7 +108,7 @@ if ARGS.standings:
     SC={'W':(2.2,0.7),'D':(1.1,1.1),'L':(0.7,2.2)}
     synth=[]
     for lg,name,W,D,L in json.load(open(ARGS.standings)):
-        t=resolve(name);ph='__avg_'+lg;team_lg[ph]=(f'{_y}-{str(_y+1)[2:]}',lg)
+        t=resolve(name,lg);ph='__avg_'+lg;team_lg[ph]=(f'{_y}-{str(_y+1)[2:]}',lg)
         have={'W':0,'D':0,'L':0}
         for m in matches:
             if m[1]!=lg or m[0]<s0 or t not in (m[2],m[3]):continue

@@ -28,6 +28,7 @@ FD_ALIAS = {"man united": "manchester united", "man city": "manchester city", "n
             "la coruna": "deportivo la coruna", "sp gijon": "sporting gijon", "santander": "racing santander",
             "graafschap": "de graafschap", "heracles": "heracles almelo", "zwolle": "pec zwolle", "estoril": "estoril praia",
             "casa pia": "casa pia", "famalicao": "famalicao", "gil vicente": "gil vicente", "arouca": "arouca"}
+NEW_NAMES = {"corum": "Çorum FK", "vicenza": "LR Vicenza"}   # clubs with no earlier history in our leagues
 K = 10.0         # shrinkage: pseudo-games at league average (tuned on 2025-26)
 HALF = 180.0     # time-decay half-life in days
 
@@ -71,9 +72,37 @@ def sim(a, b):
                0.9 if (a in b or b in a) else 0, 0.85 if pre else 0)
 
 
+# feed names (sports data tool, The Odds API) whose sheet name looks different
+FEED = {"inter milano": "Inter", "inter milan": "Inter", "sporting lisbon": "Sp Lisbon", "sporting cp": "Sp Lisbon", "braga": "Sp Braga",
+        "vitoria sc": "Guimaraes", "racing santander": "Santander", "espanyol barcelona": "Espanol", "real sociedad san sebastian": "Sociedad",
+        "real betis seville": "Betis", "rc deportivo de a coruna": "La Coruna", "deportivo la coruna": "La Coruna", "athletic bilbao": "Ath Bilbao",
+        "atletico madrid": "Ath Madrid", "olympique lyon": "Lyon", "olympique marseille": "Marseille", "stade brest 29": "Brest",
+        "strasbourg alsace": "Strasbourg", "1. fc cologne": "FC Koln", "cologne": "FC Koln", "borussia monchengladbach": "M'gladbach",
+        "bayer leverkusen": "Leverkusen", "borussia dortmund": "Dortmund", "eintracht frankfurt": "Ein Frankfurt", "bayern munich": "Bayern Munich",
+        "nec nijmegen": "Nijmegen", "ado den haag": "Den Haag", "fortuna sittard": "For Sittard", "fc zwolle": "Zwolle", "psv eindhoven": "PSV Eindhoven",
+        "basaksehir": "Buyuksehyr", "goztepe": "Goztep", "erzurum bb": "Erzurumspor", "amed sk": "Amedspor", "corum fk": "Corum",
+        "hamburger sv": "Hamburg", "paderborn 07": "Paderborn", "lazio rome": "Lazio", "juventus turin": "Juventus", "gladbach": "M'gladbach", "psg": "Paris SG"}
+
+
+def plain(s):
+    return " ".join(unicodedata.normalize("NFKD", s).encode("ascii", "ignore").decode().lower().split())
+
+
 def best_team(name, teams):
-    s, t = max(((sim(name, x), x) for x in teams), default=(0, None))
-    return t if s >= 0.7 else None
+    """Sheet name for a feed name, or None when it is not clear. Never guesses between two clubs: Manchester City was
+    once given Manchester United's corners, and Paris Saint-Germain was swapped with Paris FC."""
+    k = plain(name)
+    if FEED.get(k) in teams:
+        return FEED[k]
+    for t in teams:
+        if plain(t) == k:
+            return t
+    sc = sorted(((sim2(name, FD_ALIAS.get(t.lower(), t)), t) for t in teams), reverse=True)
+    if not sc or sc[0][0] < 0.85:
+        return None
+    if len(sc) > 1 and sc[1][0] >= sc[0][0] - 0.02:
+        return None
+    return sc[0][1]
 
 
 def fetch(d, season):
@@ -203,14 +232,13 @@ def grade(d, dj, outp):
             continue
         if div not in cache:
             cache[div] = rows(d, div)
-        best, bs = None, 0
+        teams = {g["h"] for g in cache[div]} | {g["a"] for g in cache[div]}
+        th, ta = best_team(h, teams), best_team(a, teams)
+        best = None
         for g in cache[div]:
-            if abs(time.mktime(time.strptime(g["date"], "%Y-%m-%d")) - time.mktime(time.strptime(date, "%Y-%m-%d"))) > 1.5 * 86400:
-                continue
-            s = sim(h, g["h"]) + sim(a, g["a"])
-            if s > bs:
-                best, bs = g, s
-        if best and bs >= 1.4:
+            if g["h"] == th and g["a"] == ta and abs(time.mktime(time.strptime(g["date"], "%Y-%m-%d")) - time.mktime(time.strptime(date, "%Y-%m-%d"))) <= 1.5 * 86400:
+                best = g
+        if best:
             x = {}
             if best["c"]:
                 x["c"] = best["c"] + [None, None]
@@ -273,14 +301,16 @@ def merge(d, ofdir, season):
         for t in {x["h"] for x in g} | {x["a"] for x in g}:
             q = FD_ALIAS.get(t.lower(), t)
             for k in known:
-                pairs.append((sim2(q, k) + (0.04 if k in same else 0), t, k))
+                sc = sim2(q, k)
+                if sc >= 0.85:      # below this it is a guess: Vicenza was once linked to Venezia, Corum to Bodrum
+                    pairs.append((sc + (0.04 if k in same else 0), t, k))
         used = set()
         for sc, t, k in sorted(pairs, reverse=True):      # best pairs first, one-to-one
-            if t in names or k in used or sc < 0.75:
+            if t in names or k in used:
                 continue
             names[t] = k; used.add(k)
         for t in {x["h"] for x in g} | {x["a"] for x in g}:
-            names.setdefault(t, t)
+            names.setdefault(t, NEW_NAMES.get(t.lower(), t))
         out = {"name": f"{code} {season} (football-data.co.uk)", "matches": [
             {"date": x["date"], "team1": names[x["h"]], "team2": names[x["a"]],
              "score": {"ft": x["ft"], **({"ht": x["ht"]} if x.get("ht") else {})}} for x in g]}
