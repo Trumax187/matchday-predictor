@@ -24,7 +24,7 @@ menu → *Add to Home screen / Install app*. It gets the football logo and opens
 | `model/gaptest.py`, `backfill.py` | Tests: what happens when data is missing, and the 4–8 Dec test run. |
 | `model/fdbacktest.py`, `fdcalib.py`, `cal_fd.json` | Walk-forward backtest against real Pinnacle opening/closing odds (football-data.co.uk, 13 leagues), and the calibration refit from it. See *Backtest* below. |
 | `stats/fdstats.py` | Downloads the football-data.co.uk match sheets: corners and cards, and complete results for the goals model. Links feed club names to sheet names. |
-| `stats/protips_test.py` | Re-runs every number shown on the app's **Pro tips** page from those sheets. |
+| `stats/protips_test.py` | Re-runs the past-game tests and the slip simulations behind the app's **Pro tips** page. |
 | `odds/odds.py` | Talks to The Odds API: today's odds (Pinnacle, 1xBet, best price), extra leagues, scores, closing odds. Has a credit guard. |
 | `tasks/` | What the daily scheduled tasks do, so they can be rebuilt. |
 
@@ -50,7 +50,8 @@ menu → *Add to Home screen / Install app*. It gets the football logo and opens
 - Tuning: half-life 270 days beats 180 slightly (1.0110 vs 1.0119); ridge 3 is right. Learning 30% from shots on target (football-data `HST`/`AST`) helps a little more (1.0096). Neither closes the gap to Pinnacle.
 
 ### Pro tips and the Pro check
-The Pro tips page holds ten rules professional bettors use, each with a source and a test on our own data (`stats/protips_test.py`, 6,780 games).
+The Pro tips page holds ten rules. Eight have an outside source, and eight have a test of our own: four on 6,780 past games, two on simulated slips
+(`stats/protips_test.py` re-runs both kinds), and two on the app's live record.
 The **Pro check** on My slip and the slip builder applies them to each slip: number of legs, price against Pinnacle's fair price (our model only
 where Pinnacle has none), stake against the money in the account, games already started, little-data teams, and raising the stake after a loss.
 
