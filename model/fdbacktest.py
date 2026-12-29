@@ -49,6 +49,8 @@ def load(folder):
 
 def fit(ms, asof, half=180.0, ridge=3.0, team_lg=None, sot=0.0):
     """Same objective as model.py fit(). ms: list of dicts with h,a,hg,ag,d,lg."""
+    if not ms:
+        raise ValueError("Cannot fit the historical model without training matches")
     teams = sorted({m["h"] for m in ms} | {m["a"] for m in ms}); ti = {t: i for i, t in enumerate(teams)}
     tl = team_lg or {}
     lgs = sorted(set(tl.get(t, "other") for t in teams) | {"en.1"}); li = {l: i for i, l in enumerate(lgs)}
@@ -94,6 +96,8 @@ def fit(ms, asof, half=180.0, ridge=3.0, team_lg=None, sot=0.0):
 
 def predict(folder, out, half, ridge, start="2024-08-01", step=14, sot=0.0):
     rows = load(folder)
+    if not rows:
+        raise ValueError(f"No usable historical matches found in {folder!r}; check the CSV files and their contents")
     t = dt.date.fromisoformat(start); end = dt.date.fromisoformat(rows[-1]["d"]) + dt.timedelta(days=1); preds = []
     while t < end:
         t2 = t + dt.timedelta(days=step)
@@ -103,6 +107,8 @@ def predict(folder, out, half, ridge, start="2024-08-01", step=14, sot=0.0):
             team_lg[m["h"]] = m["lg"]; team_lg[m["a"]] = m["lg"]
         te = [m for m in rows if t.isoformat() <= m["d"] < t2.isoformat()]
         if te:
+            if not tr:
+                raise ValueError(f"Cannot predict matches from {t}: no historical training matches exist before this date")
             lam = fit(tr, t, half, ridge, team_lg, sot)
             for m in te:
                 L = lam(m["h"], m["a"], m["lg"], m["lg"])
@@ -234,5 +240,14 @@ def report(path, rho=None):
 if __name__ == "__main__":
     a = sys.argv
     opt = lambda k, d: float(a[a.index(k) + 1]) if k in a else d
-    if a[1] == "predict": predict(a[2], a[3], opt("--half", 180.0), opt("--ridge", 3.0), step=int(opt("--step", 14)), sot=opt("--sot", 0.0))
-    elif a[1] == "report": report(a[2], None if "--rho" not in a else opt("--rho", 0))
+    try:
+        if len(a) < 2:
+            raise ValueError("usage: fdbacktest.py predict <csv-folder> <output.json> | report <predictions.json>")
+        if a[1] == "predict" and len(a) >= 4:
+            predict(a[2], a[3], opt("--half", 180.0), opt("--ridge", 3.0), step=int(opt("--step", 14)), sot=opt("--sot", 0.0))
+        elif a[1] == "report" and len(a) >= 3:
+            report(a[2], None if "--rho" not in a else opt("--rho", 0))
+        else:
+            raise ValueError("usage: fdbacktest.py predict <csv-folder> <output.json> | report <predictions.json>")
+    except (ValueError, OSError, json.JSONDecodeError) as exc:
+        sys.exit(f"error: {exc}")
