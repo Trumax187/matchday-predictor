@@ -130,49 +130,58 @@ def rps(p, o):
     y = [1 if i == o else 0 for i in range(3)]; c1 = p[0] - y[0]; c2 = p[0] + p[1] - y[0] - y[1]; return (c1 * c1 + c2 * c2) / 2
 def logit(p): p = min(max(p, 1e-6), 1 - 1e-6); return math.log(p / (1 - p))
 
+def fit_rho(rows):
+    """Fit Dixon-Coles rho on the supplied training rows only."""
+    if not rows:
+        raise ValueError("Cannot fit Dixon-Coles rho without training matches")
+    best = max(
+        ((round(float(r), 2), sum(math.log(max(grid(m["lh"], m["la"], r)[min(m["hg"], 10)][min(m["ag"], 10)], 1e-12)) for m in rows))
+         for r in np.arange(-0.3, 0.31, 0.02)),
+        key=lambda item: item[1],
+    )
+    return best[0]
+
 def report(path, rho=None):
     P = json.load(open(path))
-    P = [m for m in P if m["pc"] and m["po"]]
-    # 1. Dixon-Coles rho by exact-score likelihood
-    best = None
-    for r in np.arange(-0.3, 0.31, 0.02):
-        ll = sum(math.log(max(grid(m["lh"], m["la"], r)[min(m["hg"], 10)][min(m["ag"], 10)], 1e-12)) for m in P)
-        if best is None or ll > best[1]: best = (round(float(r), 2), ll)
-    print(f"Dixon-Coles rho fitted: {best[0]}  (app uses 0.22)")
-    rho = best[0] if rho is None else rho
+    P = sorted((m for m in P if m["pc"] and m["po"]), key=lambda m: m["d"])
+    if len(P) < 4:
+        raise ValueError("At least four matches with opening and closing odds are required")
+    half = len(P) // 2
+    rho = fit_rho(P[:half]) if rho is None else rho
+    print(f"Dixon-Coles rho fitted on first {half} matches only: {rho}  (app uses 0.22)")
     for m in P:
         m["pm"], m["o25"] = mk(m["lh"], m["la"], rho); m["pm22"], _ = mk(m["lh"], m["la"], 0.22)
         m["ppo"], m["ppc"] = devig(m["po"]), devig(m["pc"]); m["y"] = outc(m)
-    n = len(P)
-    def score(key): return sum(ll3(m[key], m["y"]) for m in P) / n, sum(rps(m[key], m["y"]) for m in P) / n
-    print(f"\n1X2 on {n} games (lower is better):  log loss | RPS")
+    E = P[half:]
+    n = len(E)
+    def score(key): return sum(ll3(m[key], m["y"]) for m in E) / n, sum(rps(m[key], m["y"]) for m in E) / n
+    print(f"\n1X2 holdout on later {n} games (lower is better):  log loss | RPS")
     for k, lab in (("pm", f"model (rho {rho})"), ("pm22", "model (rho 0.22, as app)"), ("ppo", "Pinnacle opening"), ("ppc", "Pinnacle closing")):
         a, b = score(k); print(f"  {lab:28} {a:.4f} | {b:.4f}")
     # 2. blend weight: p ∝ model^w * pin^(1-w) (log-linear pool), fitted on the first half, tested on the second
-    half = n // 2
     def pool(m, w, key="ppo"):
         v = [math.exp(w * math.log(max(m["pm"][i], 1e-9)) + (1 - w) * math.log(max(m[key][i], 1e-9))) for i in range(3)]; s = sum(v); return [x / s for x in v]
     def lin(m, w, key="ppo"): return [w * m["pm"][i] + (1 - w) * m[key][i] for i in range(3)]
     ws = [i / 20 for i in range(21)]
-    tr = min(ws, key=lambda w: sum(ll3(pool(m, w), m["y"]) for m in P[:half]))
+    tr = min(ws, key=lambda w: sum(ll3(pool(m, w), m["y"]) for m in P[:half]) / half)
     print(f"\nBest model weight vs Pinnacle OPENING (log-linear pool, fitted on first {half} games): {tr}")
     for w in sorted({0.0, tr, 0.5, 1.0}):
-        print(f"  weight {w:.2f}: test log loss {sum(ll3(pool(m, w), m['y']) for m in P[half:]) / (n - half):.4f}   linear 50/50-style {sum(ll3(lin(m, w), m['y']) for m in P[half:]) / (n - half):.4f}")
+        print(f"  weight {w:.2f}: holdout log loss {sum(ll3(pool(m, w), m['y']) for m in E) / n:.4f}   linear pool {sum(ll3(lin(m, w), m['y']) for m in E) / n:.4f}")
     # 3. calibration slopes of the raw model (1X2) — >1 means under-confident, <1 over-confident
     from scipy.optimize import minimize as mn
     for i, lab in enumerate(("home", "draw", "away")):
-        X = np.array([logit(m["pm"][i]) for m in P]); Y = np.array([1 if m["y"] == i else 0 for m in P])
+        X = np.array([logit(m["pm"][i]) for m in E]); Y = np.array([1 if m["y"] == i else 0 for m in E])
         r = mn(lambda v: -np.sum(Y * np.log(np.clip(1 / (1 + np.exp(-(v[0] * X + v[1]))), 1e-9, 1)) + (1 - Y) * np.log(np.clip(1 - 1 / (1 + np.exp(-(v[0] * X + v[1]))), 1e-9, 1))), [1, 0])
         print(f"  calibration {lab}: slope {r.x[0]:.3f} intercept {r.x[1]:.3f}")
     # 4. over/under 2.5
-    Q = [m for m in P if m["ouc"] and m["ouo"]]
+    Q = [m for m in E if m["ouc"] and m["ouo"]]
     def llb(p, y): return -math.log(max(p if y else 1 - p, 1e-9))
     yo = lambda m: m["hg"] + m["ag"] > 2
     print(f"\nOver 2.5 on {len(Q)} games: model {sum(llb(m['o25'], yo(m)) for m in Q) / len(Q):.4f}  Pinnacle open {sum(llb(devig(m['ouo'])[0], yo(m)) for m in Q) / len(Q):.4f}  close {sum(llb(devig(m['ouc'])[0], yo(m)) for m in Q) / len(Q):.4f}  coin-flip {math.log(2):.4f}")
     # 5. value bets: app rule (50/50 of model and Pinnacle opening, skip if >12 pts apart, EV>=3%, cons>=30%) vs alternatives
     def sim(label, pf, price, minev=0.03, gap=0.12, minp=0.30):
         nb = pl = clv = 0; stake = 1
-        for m in P:
+        for m in E:
             od = m.get(price)
             if not od: continue
             best = None
@@ -193,10 +202,10 @@ def report(path, rho=None):
         sim(f"market only (Pinnacle open, no model) at {price}", lambda m, i: m["ppo"][i], price, gap=9)
         sim(f"fitted pool w={tr}, EV>=5% at {price}", lambda m, i: pool(m, tr)[i], price, minev=0.05)
     # 6. accumulators: average Bet365 margin and what a 5-leg slip of favourites returns
-    mg = [sum(1 / x for x in m["b365"]) - 1 for m in P if m["b365"]]
+    mg = [sum(1 / x for x in m["b365"]) - 1 for m in E if m["b365"]]
     print(f"\nBet365 average 1X2 margin {100 * np.mean(mg):.1f}%  ->  a 5-leg slip keeps about {100 * (1 / (1 + np.mean(mg))) ** 5:.0f}% of fair value")
     byday = {}
-    for m in P:
+    for m in E:
         if m["b365"]:
             i = max(range(3), key=lambda k: m["pm"][k]); byday.setdefault(m["d"], []).append((m["pm"][i], m["b365"][i], m["y"] == i, m["ppc"][i]))
     n5 = pl5 = w5 = 0
