@@ -81,6 +81,8 @@ def fit(ms, asof, half=180.0, ridge=3.0, team_lg=None, sot=0.0):
         return nll, g
     x0 = np.zeros(2 + 2 * nT + 2 * nL); x0[0] = math.log(1.3); x0[1] = 0.2
     r = minimize(f, x0, jac=True, method="L-BFGS-B", options={"maxiter": 3000})
+    if not r.success or not np.all(np.isfinite(r.x)) or not np.isfinite(r.fun):
+        raise RuntimeError(f"Poisson fit failed as of {asof}: {r.message}")
     mu, hadv, a, d, la, ld = unpack(r.x); la = la - la[ref]; ld = ld - ld[ref]
     def lam(h, aw, lgh, lga):
         i, j = ti.get(h), ti.get(aw)
