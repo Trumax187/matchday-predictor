@@ -192,10 +192,13 @@ def fit(ms, asof, half=180, ridge=3.0):
     if not r.success or not np.all(np.isfinite(r.x)) or not np.isfinite(r.fun):
         raise RuntimeError(f"Poisson fit failed as of {asof}: {r.message}")
     mu,hadv,a,d,la,ld=unpack(r.x);la=la-la[ref];ld=ld-ld[ref]
+    from expected_goals import rates_from_log
     def lam(h,aw,home=True):
         i,j=ti[h],ti[aw];Li,Lj=li[fit_lg_of(h)],li[fit_lg_of(aw)]
         hv=hadv if home else 0
-        return math.exp(mu+hv+la[Li]+a[i]-ld[Lj]-d[j]),math.exp(mu+la[Lj]+a[j]-ld[Li]-d[i])
+        log_home=mu+hv+la[Li]+a[i]-ld[Lj]-d[j]
+        log_away=mu+la[Lj]+a[j]-ld[Li]-d[i]
+        return rates_from_log(log_home,log_away)
     return lam,dict(hadv=hadv,mu=mu,leagues={l:(round(la[li[l]],3),round(ld[li[l]],3)) for l in lgs})
 
 from probabilities import probs
