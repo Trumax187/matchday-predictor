@@ -121,8 +121,8 @@ class BacktestReportTests(unittest.TestCase):
 
     def test_loader_sanitizes_optional_stats_and_non_finite_odds(self):
         csv_text = (
-            "Date,Div,HomeTeam,AwayTeam,FTHG,FTAG,PSH,PSD,PSA,HTHG,HTAG,HST,AST\\n"
-            "01/08/2024,E0,Alpha,Beta,2,1,2.1,inf,3.6,1.5,1,-2,2\\n"
+            "Date,Div,HomeTeam,AwayTeam,FTHG,FTAG,PSH,PSD,PSA,HTHG,HTAG,HST,AST\n"
+            "01/08/2024,E0,Alpha,Beta,2,1,2.1,inf,3.6,1.5,1,-2,2\n"
         )
         with tempfile.TemporaryDirectory() as directory:
             path = pathlib.Path(directory) / "2425_E0.csv"
