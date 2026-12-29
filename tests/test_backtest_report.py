@@ -44,5 +44,58 @@ class BacktestReportTests(unittest.TestCase):
         self.assertIn("Calibration diagnostics", output.getvalue())
 
 
+    def test_report_skips_bet365_margin_when_holdout_has_no_bet365_odds(self):
+        rows = []
+        scores = [(1, 0), (0, 0), (2, 1), (1, 2), (0, 1), (3, 1)]
+        for index, (hg, ag) in enumerate(scores):
+            rows.append({
+                "d": f"2025-02-{index + 1:02d}",
+                "lh": 1.35 + index * 0.03,
+                "la": 1.05 + index * 0.02,
+                "hg": hg,
+                "ag": ag,
+                "po": [2.1, 3.2, 3.6],
+                "pc": [2.0, 3.3, 3.8],
+                "ouo": None,
+                "ouc": None,
+                "b365": None,
+                "mx": [2.05, 3.3, 3.9],
+            })
+
+        with tempfile.TemporaryDirectory() as directory:
+            path = pathlib.Path(directory) / "predictions.json"
+            path.write_text(json.dumps(rows), encoding="utf-8")
+            output = io.StringIO()
+            with contextlib.redirect_stdout(output):
+                fdbacktest.report(str(path))
+
+        self.assertIn(
+            "Bet365 margin analysis skipped: no holdout matches have complete Bet365 1X2 odds.",
+            output.getvalue(),
+        )
+        self.assertNotIn("nan%", output.getvalue())
+        self.assertIn("Calibration diagnostics", output.getvalue())
+
+
+    def test_predict_cli_fails_clearly_when_history_folder_is_empty(self):
+        with tempfile.TemporaryDirectory() as directory:
+            output_path = pathlib.Path(directory) / "predictions.json"
+            result = __import__("subprocess").run(
+                [sys.executable, str(pathlib.Path(fdbacktest.__file__)), "predict", directory, str(output_path)],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("No usable historical matches found", result.stderr)
+        self.assertNotIn("Traceback", result.stderr)
+        self.assertFalse(output_path.exists())
+
+    def test_fit_rejects_empty_training_matches(self):
+        with self.assertRaisesRegex(ValueError, "without training matches"):
+            fdbacktest.fit([], __import__("datetime").date(2025, 1, 1))
+
+
 if __name__ == "__main__":
     unittest.main()
