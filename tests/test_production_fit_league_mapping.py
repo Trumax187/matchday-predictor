@@ -1,4 +1,7 @@
-"""Exercise the production fit() function without importing its CLI/data loader."""
+"""Exercise the production fit() function without importing its CLI/data loader.
+
+This test compiles the actual function definition to avoid CLI side effects.
+"""
 import ast
 import datetime as dt
 import math
