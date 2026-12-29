@@ -31,6 +31,7 @@ def load_production_fit():
     namespace = {
         "np": np,
         "math": math,
+        "dt": dt,
         "minimize": minimize,
         "today": [],
         "team_lg": {},
