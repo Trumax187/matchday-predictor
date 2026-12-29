@@ -169,12 +169,15 @@ def report(path, rho=None):
     print(f"\nBest model weight vs Pinnacle OPENING (log-linear pool, fitted on first {half} games): {tr}")
     for w in sorted({0.0, tr, 0.5, 1.0}):
         print(f"  weight {w:.2f}: holdout log loss {sum(ll3(pool(m, w), m['y']) for m in E) / n:.4f}   linear pool {sum(ll3(lin(m, w), m['y']) for m in E) / n:.4f}")
-    # 3. calibration slopes of the raw model (1X2) — >1 means under-confident, <1 over-confident
-    from scipy.optimize import minimize as mn
+    # 3. Proper scoring and reliability diagnostics on the untouched holdout.
+    from calibration_metrics import multiclass_brier, reliability
+    probs = [m["pm"] for m in E]
+    outcomes = [m["y"] for m in E]
+    print(f"\nCalibration diagnostics on the same {n} holdout games:")
+    print(f"  multiclass Brier score: {multiclass_brier(probs, outcomes):.4f} (lower is better)")
     for i, lab in enumerate(("home", "draw", "away")):
-        X = np.array([logit(m["pm"][i]) for m in E]); Y = np.array([1 if m["y"] == i else 0 for m in E])
-        r = mn(lambda v: -np.sum(Y * np.log(np.clip(1 / (1 + np.exp(-(v[0] * X + v[1]))), 1e-9, 1)) + (1 - Y) * np.log(np.clip(1 - 1 / (1 + np.exp(-(v[0] * X + v[1]))), 1e-9, 1))), [1, 0])
-        print(f"  calibration {lab}: slope {r.x[0]:.3f} intercept {r.x[1]:.3f}")
+        diag = reliability([p[i] for p in probs], [1 if y == i else 0 for y in outcomes])
+        print(f"  {lab:5} Brier {diag['brier']:.4f}  ECE({diag['bins']} bins) {diag['ece']:.4f}  mean forecast {diag['mean_probability']:.3f}  observed rate {diag['observed_rate']:.3f}")
     # 4. over/under 2.5
     Q = [m for m in E if m["ouc"] and m["ouo"]]
     def llb(p, y): return -math.log(max(p if y else 1 - p, 1e-9))
