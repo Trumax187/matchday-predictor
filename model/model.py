@@ -34,14 +34,34 @@ _y=dt.date.today().year-(1 if dt.date.today().month<7 else 0)
 for season in [f'{y}-{str(y+1)[2:]}' for y in (_y-2,_y-1,_y)]:
     for lg in LEAGUES+['uefa.cl']:
         f=f'{ARGS.data}/{season}-{lg}.json'
-        try: d=json.load(open(f))
-        except Exception: continue
-        if 'matches' not in d: continue
-        for m in d['matches']:
+        try:
+            with open(f, encoding='utf-8') as history_file:
+                d=json.load(history_file)
+        except FileNotFoundError:
+            continue                         # a season/league file may legitimately not exist
+        except (OSError, json.JSONDecodeError) as exc:
+            print(f"WARNING: cannot read history file {f}: {exc}", file=sys.stderr)
+            continue
+        if not isinstance(d,dict) or not isinstance(d.get('matches'),list):
+            print(f"WARNING: invalid history structure in {f}; expected a matches list", file=sys.stderr)
+            continue
+        for index,m in enumerate(d['matches']):
+            if not isinstance(m,dict):
+                print(f"WARNING: skipping malformed match {index} in {f}: expected an object", file=sys.stderr)
+                continue
             s=m.get('score'); ft=s.get('ft') if isinstance(s,dict) else None
             if not ft: continue
-            h,a=strip(m['team1']),strip(m['team2'])
-            matches.append((m['date'],lg,h,a,ft[0],ft[1]))
+            try:
+                date=m['date']; h,a=strip(m['team1']),strip(m['team2'])
+                hg,ag=ft
+                if not isinstance(date,str) or not isinstance(h,str) or not isinstance(a,str) or not h or not a:
+                    raise ValueError("date and team names must be non-empty strings")
+                if any(isinstance(g,bool) or not isinstance(g,int) or g<0 for g in (hg,ag)):
+                    raise ValueError("full-time goals must be non-negative integers")
+            except (KeyError, TypeError, ValueError) as exc:
+                print(f"WARNING: skipping malformed match {index} in {f}: {exc}", file=sys.stderr)
+                continue
+            matches.append((date,lg,h,a,hg,ag))
             if lg!='uefa.cl':
                 for t in (h,a):
                     if t not in team_lg or team_lg[t][0]<=season: team_lg[t]=(season,lg)
@@ -120,10 +140,12 @@ if ARGS.standings:
                 synth.append((mid,lg,t,ph,gf,ga,0.75) if n%2==0 else (mid,lg,ph,t,ga,gf,0.75))
     matches+=synth
     print('synthetic gap games',len(synth))
+# Name-resolution failures must be visible during ordinary prediction runs too.
+if unmatched:
+    print("UNMATCHED CLUB NAMES:", sorted(set(unmatched)), file=sys.stderr)
 if ARGS.map:
     for (d,lg,h,a,hg,ag),(_,_,H,A,_,_) in zip(R,matches[-len(R):]): print(f'{h:32}->{H} | {a:32}->{A}')
     for x in today: print('TODAY',x[5],'->',x[2],'|',x[6],'->',x[3])
-    print('UNMATCHED',sorted(set(unmatched)))
 
 def lg_of(t): return team_lg.get(t,(None,'other'))[1]
 
