@@ -95,5 +95,57 @@ class ProductionFitLeagueMappingTests(unittest.TestCase):
         self.assertGreater(away_xg, 0)
 
 
+    def test_walk_forward_fit_changes_league_only_after_promotion_enters_training_window(self):
+        # Two genuine chronological training windows: before promotion Club A
+        # belongs to en.2; after promotion, its latest observed domestic league
+        # is en.1. The global map always contains a conflicting future en.2 value.
+        before_promotion = [
+            ("2025-01-10", "en.1", "Club C", "Club D", 1, 0),
+            ("2025-02-10", "en.2", "Club A", "Club B", 1, 1),
+            ("2025-03-10", "en.1", "Club D", "Club C", 0, 0),
+            ("2025-04-10", "en.2", "Club B", "Club A", 0, 1),
+            ("2025-05-10", "en.1", "Club C", "Club D", 2, 1),
+            ("2025-06-10", "en.2", "Club A", "Club B", 2, 0),
+            ("2025-07-10", "en.1", "Club D", "Club C", 1, 1),
+            ("2025-08-10", "en.2", "Club B", "Club A", 1, 0),
+        ]
+        after_promotion = before_promotion + [
+            ("2025-09-10", "en.1", "Club A", "Club C", 1, 0),
+            ("2025-10-10", "en.1", "Club D", "Club A", 0, 1),
+            ("2025-11-10", "en.1", "Club A", "Club C", 2, 1),
+            ("2025-12-10", "en.1", "Club C", "Club A", 0, 0),
+        ]
+        future_global_map = {
+            team: ("2026-27", "en.2")
+            for team in ("Club A", "Club B", "Club C", "Club D")
+        }
+        observed_by_cutoff = {}
+        original_assignments = league_mapping.fit_league_assignments
+
+        def capture_assignments(matches, today_teams, current_team_lg):
+            assignments = original_assignments(matches, today_teams, current_team_lg)
+            observed_by_cutoff[len(matches)] = dict(assignments)
+            return assignments
+
+        with patch.object(
+            league_mapping, "fit_league_assignments", side_effect=capture_assignments
+        ):
+            for training, cutoff in (
+                (before_promotion, dt.date(2025, 9, 1)),
+                (after_promotion, dt.date(2026, 1, 1)),
+            ):
+                fit = load_production_fit()
+                fit.__globals__["team_lg"] = future_global_map
+                lam, info = fit(training, cutoff)
+                self.assertEqual(set(info["leagues"]), {"en.1", "en.2"})
+                self.assertTrue(all(math.isfinite(value) and value > 0
+                                    for value in lam("Club A", "Club C")))
+
+        self.assertEqual(observed_by_cutoff[len(before_promotion)]["Club A"], "en.2")
+        self.assertEqual(observed_by_cutoff[len(after_promotion)]["Club A"], "en.1")
+        self.assertEqual(observed_by_cutoff[len(before_promotion)]["Club B"], "en.2")
+        self.assertEqual(observed_by_cutoff[len(after_promotion)]["Club B"], "en.2")
+
+
 if __name__ == "__main__":
     unittest.main()
