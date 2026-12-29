@@ -27,9 +27,14 @@ def raw(lh, la, rho):
 def lg(p): p = min(max(p, 1e-4), 1 - 1e-4); return math.log(p / (1 - p))
 def sig(z): return 1 / (1 + math.exp(-z))
 def platt(X, Y):
-    X, Y = np.array(X), np.array(Y)
+    X, Y = np.array(X, dtype=float), np.array(Y, dtype=float)
+    if len(X) < 20 or len(np.unique(Y)) < 2 or not np.all(np.isfinite(X)):
+        raise ValueError("Platt calibration needs at least 20 finite observations containing both outcomes")
     f = lambda v: -np.sum(Y * np.log(np.clip(1 / (1 + np.exp(-(v[0] * X + v[1]))), 1e-9, 1)) + (1 - Y) * np.log(np.clip(1 - 1 / (1 + np.exp(-(v[0] * X + v[1]))), 1e-9, 1)))
-    r = minimize(f, [1, 0]); return [round(float(r.x[0]), 3), round(float(r.x[1]), 3)]
+    r = minimize(f, [1, 0])
+    if not r.success or not np.all(np.isfinite(r.x)) or not np.isfinite(r.fun):
+        raise RuntimeError(f"Platt calibration failed: {r.message}")
+    return [round(float(r.x[0]), 3), round(float(r.x[1]), 3)]
 
 def rows(P, rho):
     out = []
@@ -48,31 +53,44 @@ def apply(R, keys):  # as the app: 1/X/2 calibrated separately then renormalised
     t = c["1"] + c["X"] + c["2"]; c["1"] /= t; c["X"] /= t; c["2"] /= t; return c
 
 def fitkeys(D):
-    return {k: platt([lg(R[k]) for R, y in D if k in y], [y[k] for R, y in D if k in y]) for k in KEYS}
+    """Fit only keys with enough observations and both outcomes; otherwise retain raw probabilities."""
+    fitted = {}
+    for k in KEYS:
+        pairs = [(R[k], y[k]) for R, y in D if k in y and k in R and math.isfinite(R[k])]
+        outcomes = {y for _, y in pairs}
+        if len(pairs) < 20 or len(outcomes) < 2:
+            continue
+        fitted[k] = platt([lg(p) for p, _ in pairs], [y for _, y in pairs])
+    return fitted
 
 def score(D, keys):
     out = {}
     for k in KEYS:
         L = [(apply(R, keys)[k] if keys is not None else R[k], y[k]) for R, y in D if k in y]
-        out[k] = sum(-math.log(max(p if v else 1 - p, 1e-9)) for p, v in L) / len(L)
+        out[k] = (sum(-math.log(max(p if v else 1 - p, 1e-9)) for p, v in L) / len(L)) if L else None
     return out
 
 if __name__ == "__main__":
-    P = json.load(open(A[1])); out = A[2]
-    rho = float(A[A.index("--rho") + 1]) if "--rho" in A else None
-    if rho is None:
-        best = max(np.arange(-0.3, 0.31, 0.02), key=lambda r: sum(math.log(max(grid(m["lh"], m["la"], r)[min(m["hg"], 10)][min(m["ag"], 10)], 1e-12)) for m in P))
-        rho = round(float(best), 2)
-    print("rho", rho, "games", len(P))
+    P = sorted(json.load(open(A[1])), key=lambda m: m["d"]); out = A[2]
+    if len(P) < 4:
+        raise ValueError("At least four walk-forward predictions are required")
+    fixed_rho = float(A[A.index("--rho") + 1]) if "--rho" in A else None
     h = len(P) // 2
-    Dn_tr, Dn_te = rows(P[:h], rho), rows(P[h:], rho)
+    # Holdout rho is estimated from training matches only; the later half remains unseen.
+    rho_eval = fixed_rho if fixed_rho is not None else fit_rho(P[:h])
+    print("holdout rho", rho_eval, "training games", h, "holdout games", len(P) - h)
+    Dn_tr, Dn_te = rows(P[:h], rho_eval), rows(P[h:], rho_eval)
     new_half = fitkeys(Dn_tr); s_new = score(Dn_te, new_half); s_raw = score(Dn_te, None)
     if "--old" in A:
         old = json.load(open(A[A.index("--old") + 1])); s_old = score(rows(P[h:], old["rho"]), old["keys"])
     print(f"{'tip':6} {'raw':>7} {'new cal':>8}" + (f" {'current':>8}" if "--old" in A else "") + "   (log loss on the later half, lower is better)")
-    for k in KEYS: print(f"{k:6} {s_raw[k]:7.4f} {s_new[k]:8.4f}" + (f" {s_old[k]:8.4f}" if "--old" in A else ""))
-    tot = lambda s: sum(s.values())
+    fmt = lambda v: f"{v:7.4f}" if v is not None else "    n/a"
+    for k in KEYS: print(f"{k:6} {fmt(s_raw[k])} {fmt(s_new[k])}" + (f" {fmt(s_old[k])}" if "--old" in A else ""))
+    tot = lambda s: sum(v for v in s.values() if v is not None)
     print(f"total  {tot(s_raw):7.4f} {tot(s_new):8.4f}" + (f" {tot(s_old):8.4f}" if "--old" in A else ""))
-    keys = fitkeys(Dn_tr + Dn_te)
-    cal = {"rho": rho, "keys": keys, "n": len(P), "groups": {}, "note": f"Per-tip calibration [slope, intercept on log-odds] fitted on {len(P):,} walk-forward games ({P[0]['d']} to {P[-1]['d']}, 13 leagues, football-data.co.uk) with Dixon-Coles rho {rho}; complements are 1 minus their pair."}
+    # After reporting the honest holdout result, refit the deployable artifact on all available history.
+    rho_final = fixed_rho if fixed_rho is not None else fit_rho(P)
+    D_all = rows(P, rho_final)
+    keys = fitkeys(D_all)
+    cal = {"rho": rho_final, "keys": keys, "n": len(P), "groups": {}, "note": f"Final per-tip calibration fitted on all {len(P):,} walk-forward games ({P[0]['d']} to {P[-1]['d']}, 13 leagues, football-data.co.uk) with Dixon-Coles rho {rho_final}. Holdout evaluation used rho {rho_eval} fitted on the first {h} games and calibration parameters fitted only on that first half; complements are 1 minus their pair."}
     json.dump(cal, open(out, "w"), indent=1); print("wrote", out)
