@@ -27,9 +27,14 @@ def raw(lh, la, rho):
 def lg(p): p = min(max(p, 1e-4), 1 - 1e-4); return math.log(p / (1 - p))
 def sig(z): return 1 / (1 + math.exp(-z))
 def platt(X, Y):
-    X, Y = np.array(X), np.array(Y)
+    X, Y = np.array(X, dtype=float), np.array(Y, dtype=float)
+    if len(X) < 20 or len(np.unique(Y)) < 2 or not np.all(np.isfinite(X)):
+        raise ValueError("Platt calibration needs at least 20 finite observations containing both outcomes")
     f = lambda v: -np.sum(Y * np.log(np.clip(1 / (1 + np.exp(-(v[0] * X + v[1]))), 1e-9, 1)) + (1 - Y) * np.log(np.clip(1 - 1 / (1 + np.exp(-(v[0] * X + v[1]))), 1e-9, 1)))
-    r = minimize(f, [1, 0]); return [round(float(r.x[0]), 3), round(float(r.x[1]), 3)]
+    r = minimize(f, [1, 0])
+    if not r.success or not np.all(np.isfinite(r.x)) or not np.isfinite(r.fun):
+        raise RuntimeError(f"Platt calibration failed: {r.message}")
+    return [round(float(r.x[0]), 3), round(float(r.x[1]), 3)]
 
 def rows(P, rho):
     out = []
@@ -54,7 +59,7 @@ def score(D, keys):
     out = {}
     for k in KEYS:
         L = [(apply(R, keys)[k] if keys is not None else R[k], y[k]) for R, y in D if k in y]
-        out[k] = sum(-math.log(max(p if v else 1 - p, 1e-9)) for p, v in L) / len(L)
+        out[k] = (sum(-math.log(max(p if v else 1 - p, 1e-9)) for p, v in L) / len(L)) if L else None
     return out
 
 if __name__ == "__main__":
@@ -72,7 +77,7 @@ if __name__ == "__main__":
         old = json.load(open(A[A.index("--old") + 1])); s_old = score(rows(P[h:], old["rho"]), old["keys"])
     print(f"{'tip':6} {'raw':>7} {'new cal':>8}" + (f" {'current':>8}" if "--old" in A else "") + "   (log loss on the later half, lower is better)")
     for k in KEYS: print(f"{k:6} {s_raw[k]:7.4f} {s_new[k]:8.4f}" + (f" {s_old[k]:8.4f}" if "--old" in A else ""))
-    tot = lambda s: sum(s.values())
+    tot = lambda s: sum(v for v in s.values() if v is not None)
     print(f"total  {tot(s_raw):7.4f} {tot(s_new):8.4f}" + (f" {tot(s_old):8.4f}" if "--old" in A else ""))
     # After reporting the honest holdout result, refit the deployable artifact on all available history.
     rho_final = fixed_rho if fixed_rho is not None else fit_rho(P)
