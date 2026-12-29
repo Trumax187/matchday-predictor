@@ -32,7 +32,8 @@ class ProbabilityIntegrityTests(unittest.TestCase):
 
     def test_invalid_expected_goal_rates_are_rejected(self):
         for lh, la in ((0, 1), (-0.1, 1), (float("nan"), 1),
-                       (float("inf"), 1), (1, 101)):
+                       (float("inf"), 1), (1, 101), (None, 1),
+                       ("not-a-number", 1), (True, 1)):
             with self.subTest(lh=lh, la=la):
                 with self.assertRaises(ValueError):
                     probs(lh, la)
