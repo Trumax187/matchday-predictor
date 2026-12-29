@@ -8,6 +8,7 @@ import math
 import pathlib
 import sys
 import unittest
+from unittest.mock import patch
 
 import numpy as np
 from scipy.optimize import minimize
@@ -15,6 +16,7 @@ from scipy.optimize import minimize
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 MODEL_DIR = ROOT / "model"
 sys.path.insert(0, str(MODEL_DIR))
+import league_mapping
 
 
 def load_production_fit():
@@ -62,8 +64,29 @@ class ProductionFitLeagueMappingTests(unittest.TestCase):
         fit = load_production_fit()
         fit.__globals__["team_lg"] = future_global_map
 
-        lam, info = fit(training, dt.date(2025, 12, 1))
+        observed = {}
+        original_assignments = league_mapping.fit_league_assignments
 
+        def capture_assignments(matches, today_teams, current_team_lg):
+            assignments = original_assignments(matches, today_teams, current_team_lg)
+            observed.update(assignments)
+            return assignments
+
+        with patch.object(
+            league_mapping, "fit_league_assignments", side_effect=capture_assignments
+        ):
+            lam, info = fit(training, dt.date(2025, 12, 1))
+
+        self.assertEqual(
+            observed,
+            {
+                "Club A": "en.1",
+                "Club B": "en.2",
+                "Club C": "en.1",
+                "Club D": "en.2",
+                "Club E": "en.2",
+            },
+        )
         self.assertEqual(set(info["leagues"]), {"en.1", "en.2"})
         home_xg, away_xg = lam("Club A", "Club C")
         self.assertTrue(math.isfinite(home_xg))
