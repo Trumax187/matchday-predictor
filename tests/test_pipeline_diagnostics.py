@@ -46,6 +46,17 @@ class PipelineDiagnosticsTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("WARNING: skipping malformed match 0", result.stderr)
 
+    def test_predict_fails_clearly_when_no_usable_history_exists(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            today = pathlib.Path(tmp) / "today.json"
+            today.write_text(json.dumps([
+                [1, "12:00", "Mystery FC", "Unknown FC", [30, 30]]
+            ]), encoding="utf-8")
+            result = self.run_model(tmp, "--today", str(today), "--predict")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("no usable historical matches were loaded", result.stderr)
+        self.assertNotIn("Traceback", result.stderr)
+
     def test_unmatched_today_clubs_are_reported_without_map_flag(self):
         with tempfile.TemporaryDirectory() as tmp:
             today = pathlib.Path(tmp) / "today.json"
