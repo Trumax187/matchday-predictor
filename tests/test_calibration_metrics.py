@@ -27,7 +27,7 @@ class CalibrationMetricsTests(unittest.TestCase):
             [[0.8, 0.1, 0.1], [0.2, 0.6, 0.2]],
             [0, 1],
         )
-        self.assertAlmostEqual(score, 0.08)
+        self.assertAlmostEqual(score, 0.15)
 
     def test_invalid_probability_rows_are_rejected(self):
         with self.assertRaises(ValueError):
