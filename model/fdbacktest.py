@@ -30,11 +30,18 @@ def load(folder):
         season = os.path.basename(f)[:4]
         with open(f, encoding="utf-8-sig", errors="ignore") as fh:
             for r in csv.DictReader(fh):
-                if not r.get("FTHG") or not r.get("HomeTeam") or r.get("Div") not in DIV: continue
+                if not all((r.get("FTHG"), r.get("FTAG"), r.get("HomeTeam"), r.get("AwayTeam"))) or r.get("Div") not in DIV:
+                    continue
                 try:
-                    d = dt.datetime.strptime(r["Date"], "%d/%m/%Y" if len(r["Date"]) == 10 else "%d/%m/%y").date()
-                    hg, ag = int(float(r["FTHG"])), int(float(r["FTAG"]))
-                except ValueError:
+                    date_text = r["Date"]
+                    d = dt.datetime.strptime(date_text, "%d/%m/%Y" if len(date_text) == 10 else "%d/%m/%y").date()
+                    raw_hg, raw_ag = float(r["FTHG"]), float(r["FTAG"])
+                    if not (math.isfinite(raw_hg) and math.isfinite(raw_ag)):
+                        continue
+                    if raw_hg < 0 or raw_ag < 0 or not raw_hg.is_integer() or not raw_ag.is_integer():
+                        continue
+                    hg, ag = int(raw_hg), int(raw_ag)
+                except (KeyError, TypeError, ValueError, OverflowError):
                     continue
                 tri = lambda a, b, c: [fnum(r, a), fnum(r, b), fnum(r, c)] if all(fnum(r, x) for x in (a, b, c)) else None
                 pair = lambda a, b: [fnum(r, a), fnum(r, b)] if fnum(r, a) and fnum(r, b) else None

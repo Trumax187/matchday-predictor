@@ -97,5 +97,27 @@ class BacktestReportTests(unittest.TestCase):
             fdbacktest.fit([], __import__("datetime").date(2025, 1, 1))
 
 
+    def test_loader_skips_invalid_or_incomplete_full_time_results(self):
+        csv_text = (
+            "Date,Div,HomeTeam,AwayTeam,FTHG,FTAG\n"
+            "01/08/2024,E0,Alpha,Beta,2,1\n"
+            "02/08/2024,E0,Gamma,Delta,1.5,0\n"
+            "03/08/2024,E0,Epsilon,Zeta,-1,0\n"
+            "04/08/2024,E0,Eta,,1,0\n"
+            "05/08/2024,E0,Theta,Iota,nan,1\n"
+            "06/08/2024,E0,Kappa,Lambda,0,0\n"
+        )
+        with tempfile.TemporaryDirectory() as directory:
+            path = pathlib.Path(directory) / "2425_E0.csv"
+            path.write_text(csv_text, encoding="utf-8")
+            rows = fdbacktest.load(directory)
+
+        self.assertEqual(len(rows), 2)
+        self.assertEqual(
+            [(row["h"], row["a"], row["hg"], row["ag"]) for row in rows],
+            [("Alpha", "Beta", 2, 1), ("Kappa", "Lambda", 0, 0)],
+        )
+
+
 if __name__ == "__main__":
     unittest.main()
