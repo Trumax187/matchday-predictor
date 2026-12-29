@@ -130,15 +130,10 @@ def lg_of(t): return team_lg.get(t,(None,'other'))[1]
 def fit(ms, asof, half=180, ridge=3.0):
     # Historical fits must infer each club's league from this training window,
     # not from the global latest-season map built while loading all available data.
-    from league_mapping import league_map_asof
-    historical_teams={m[2] for m in ms}|{m[3] for m in ms}
-    fit_team_lg=league_map_asof(ms)
-    def fit_lg_of(t):
-        if t in historical_teams:
-            return fit_team_lg.get(t,'other')
-        # Today-only clubs may use the current map; they are not historical observations.
-        return team_lg.get(t,(None,'other'))[1]
-    teams=sorted(historical_teams|{x for tt in today for x in tt[2:4]})
+    from league_mapping import fit_league_assignments
+    teams=sorted({m[2] for m in ms}|{m[3] for m in ms}|{x for tt in today for x in tt[2:4]})
+    fit_team_lg=fit_league_assignments(ms, (x for tt in today for x in tt[2:4]), team_lg)
+    def fit_lg_of(t): return fit_team_lg.get(t,'other')
     ti={t:i for i,t in enumerate(teams)}
     lgs=sorted({fit_lg_of(t) for t in teams}); li={l:i for i,l in enumerate(lgs)}
     nT,nL=len(teams),len(lgs); ref=li['en.1']
