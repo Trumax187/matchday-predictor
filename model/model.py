@@ -128,12 +128,22 @@ if ARGS.map:
 def lg_of(t): return team_lg.get(t,(None,'other'))[1]
 
 def fit(ms, asof, half=180, ridge=3.0):
-    teams=sorted({m[2] for m in ms}|{m[3] for m in ms}|{x for tt in today for x in tt[2:4]})
+    # Historical fits must infer each club's league from this training window,
+    # not from the global latest-season map built while loading all available data.
+    from league_mapping import league_map_asof
+    historical_teams={m[2] for m in ms}|{m[3] for m in ms}
+    fit_team_lg=league_map_asof(ms)
+    def fit_lg_of(t):
+        if t in historical_teams:
+            return fit_team_lg.get(t,'other')
+        # Today-only clubs may use the current map; they are not historical observations.
+        return team_lg.get(t,(None,'other'))[1]
+    teams=sorted(historical_teams|{x for tt in today for x in tt[2:4]})
     ti={t:i for i,t in enumerate(teams)}
-    lgs=sorted({lg_of(t) for t in teams}); li={l:i for i,l in enumerate(lgs)}
+    lgs=sorted({fit_lg_of(t) for t in teams}); li={l:i for i,l in enumerate(lgs)}
     nT,nL=len(teams),len(lgs); ref=li['en.1']
     H=np.array([ti[m[2]] for m in ms]);A=np.array([ti[m[3]] for m in ms])
-    LH=np.array([li[lg_of(m[2])] for m in ms]);LA=np.array([li[lg_of(m[3])] for m in ms])
+    LH=np.array([li[fit_lg_of(m[2])] for m in ms]);LA=np.array([li[fit_lg_of(m[3])] for m in ms])
     hg=np.array([m[4] for m in ms],float);ag=np.array([m[5] for m in ms],float)
     age=np.array([(asof-dt.date.fromisoformat(m[0])).days for m in ms],float)
     w=np.exp(-math.log(2)*age/half)*np.array([m[6] if len(m)>6 else 1.0 for m in ms])
@@ -162,7 +172,7 @@ def fit(ms, asof, half=180, ridge=3.0):
         raise RuntimeError(f"Poisson fit failed as of {asof}: {r.message}")
     mu,hadv,a,d,la,ld=unpack(r.x);la=la-la[ref];ld=ld-ld[ref]
     def lam(h,aw,home=True):
-        i,j=ti[h],ti[aw];Li,Lj=li[lg_of(h)],li[lg_of(aw)]
+        i,j=ti[h],ti[aw];Li,Lj=li[fit_lg_of(h)],li[fit_lg_of(aw)]
         hv=hadv if home else 0
         return math.exp(mu+hv+la[Li]+a[i]-ld[Lj]-d[j]),math.exp(mu+la[Lj]+a[j]-ld[Li]-d[i])
     return lam,dict(hadv=hadv,mu=mu,leagues={l:(round(la[li[l]],3),round(ld[li[l]],3)) for l in lgs})
