@@ -14,6 +14,7 @@ def load_module(name, path):
 
 
 fdbacktest = load_module("fdbacktest_under_test", "model/fdbacktest.py")
+fdcalib = load_module("fdcalib_under_test", "model/fdcalib.py")
 stats = load_module("stats_under_test", "stats/stats.py")
 
 
@@ -29,6 +30,12 @@ class MissingStatisticsTests(unittest.TestCase):
         for value in ("", "unknown", -1, float("nan"), True):
             with self.subTest(value=value):
                 self.assertIsNone(stats.stat([{"type": "Yellow Cards", "value": value}], "Yellow Cards"))
+
+
+class CalibrationSafetyTests(unittest.TestCase):
+    def test_sparse_calibration_key_is_left_uncalibrated(self):
+        rows = [({"1": 0.6}, {"1": 1}), ({"1": 0.4}, {"1": 0})]
+        self.assertEqual(fdcalib.fitkeys(rows), {})
 
 
 class BacktestIntegrityTests(unittest.TestCase):
