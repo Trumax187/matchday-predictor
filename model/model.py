@@ -121,6 +121,10 @@ for (d,lg,h,a,hg,ag) in R:
     if _dup(d,H,A): continue          # already in the full history (football-data)
     matches.append((d,'uefa.cl' if lg=='ucl' else lg,H,A,hg,ag));_seen.add((d,H,A))
 today=[(i,t,*resolve_pair(h,a),p,h,a) for (i,t,h,a,p) in TODAY]
+# Prediction and backtest modes require at least one usable historical result.
+if (ARGS.predict or ARGS.backtest) and not matches:
+    ap.error("no usable historical matches were loaded; check --data history files before fitting")
+
 # ---- season standings fill the gap between our match data and today
 if ARGS.standings:
     _asof=dt.date.fromisoformat(ARGS.asof) if ARGS.asof else dt.date.today()
