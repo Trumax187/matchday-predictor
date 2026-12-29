@@ -198,17 +198,7 @@ def fit(ms, asof, half=180, ridge=3.0):
         return math.exp(mu+hv+la[Li]+a[i]-ld[Lj]-d[j]),math.exp(mu+la[Lj]+a[j]-ld[Li]-d[i])
     return lam,dict(hadv=hadv,mu=mu,leagues={l:(round(la[li[l]],3),round(ld[li[l]],3)) for l in lgs})
 
-def probs(lh,la,N=10):
-    from math import exp,factorial
-    ph=[exp(-lh)*lh**k/factorial(k) for k in range(N+1)];pa=[exp(-la)*la**k/factorial(k) for k in range(N+1)]
-    H=D=A=0
-    for i in range(N+1):
-        for j in range(N+1):
-            v=ph[i]*pa[j]
-            if i>j:H+=v
-            elif i==j:D+=v
-            else:A+=v
-    t=H+D+A;return H/t,D/t,A/t
+from probabilities import probs
 
 if ARGS.backtest:
     cut=dt.date(2026,1,1);end='2026-06-01'
