@@ -53,7 +53,15 @@ def apply(R, keys):  # as the app: 1/X/2 calibrated separately then renormalised
     t = c["1"] + c["X"] + c["2"]; c["1"] /= t; c["X"] /= t; c["2"] /= t; return c
 
 def fitkeys(D):
-    return {k: platt([lg(R[k]) for R, y in D if k in y], [y[k] for R, y in D if k in y]) for k in KEYS}
+    """Fit only keys with enough observations and both outcomes; otherwise retain raw probabilities."""
+    fitted = {}
+    for k in KEYS:
+        pairs = [(R[k], y[k]) for R, y in D if k in y and k in R and math.isfinite(R[k])]
+        outcomes = {y for _, y in pairs}
+        if len(pairs) < 20 or len(outcomes) < 2:
+            continue
+        fitted[k] = platt([lg(p) for p, _ in pairs], [y for _, y in pairs])
+    return fitted
 
 def score(D, keys):
     out = {}
