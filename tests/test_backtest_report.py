@@ -119,5 +119,30 @@ class BacktestReportTests(unittest.TestCase):
         )
 
 
+    def test_loader_sanitizes_optional_stats_and_non_finite_odds(self):
+        csv_text = (
+            "Date,Div,HomeTeam,AwayTeam,FTHG,FTAG,PSH,PSD,PSA,HTHG,HTAG,HST,AST\n"
+            "01/08/2024,E0,Alpha,Beta,2,1,2.1,inf,3.6,1.5,1,-2,2\n"
+        )
+        with tempfile.TemporaryDirectory() as directory:
+            path = pathlib.Path(directory) / "2425_E0.csv"
+            path.write_text(csv_text, encoding="utf-8")
+            rows = fdbacktest.load(directory)
+
+        self.assertEqual(len(rows), 1)
+        row = rows[0]
+        self.assertIsNone(row["po"])
+        self.assertIsNone(row["hh"])
+        self.assertEqual(row["ha"], 1)
+        self.assertIsNone(row["hst"])
+        self.assertEqual(row["ast"], 2)
+
+    def test_fnum_rejects_non_finite_and_invalid_odds_values(self):
+        self.assertIsNone(fdbacktest.fnum({"odd": "nan"}, "odd"))
+        self.assertIsNone(fdbacktest.fnum({"odd": "inf"}, "odd"))
+        self.assertIsNone(fdbacktest.fnum({"odd": None}, "odd"))
+        self.assertEqual(fdbacktest.fnum({"odd": "2.25"}, "odd"), 2.25)
+
+
 if __name__ == "__main__":
     unittest.main()

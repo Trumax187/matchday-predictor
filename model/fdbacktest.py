@@ -20,8 +20,22 @@ DIV = {"E0": "en.1", "E1": "en.2", "SP1": "es.1", "SP2": "es.2", "I1": "it.1", "
 def fnum(r, k):
     try:
         v = float(r.get(k) or "")
-        return v if v > 1 else None
-    except ValueError:
+        return v if math.isfinite(v) and v > 1 else None
+    except (TypeError, ValueError, OverflowError):
+        return None
+
+
+def optional_count(r, key):
+    """Return a valid non-negative integer statistic, otherwise None."""
+    try:
+        raw = r.get(key)
+        if raw in (None, ""):
+            return None
+        value = float(raw)
+        if not math.isfinite(value) or value < 0 or not value.is_integer():
+            return None
+        return int(value)
+    except (TypeError, ValueError, OverflowError):
         return None
 
 def load(folder):
@@ -49,8 +63,8 @@ def load(folder):
                                  po=tri("PSH", "PSD", "PSA"), pc=tri("PSCH", "PSCD", "PSCA"), mx=tri("MaxH", "MaxD", "MaxA"),
                                  b365=tri("B365H", "B365D", "B365A"), avg=tri("AvgH", "AvgD", "AvgA"),
                                  ouo=pair("P>2.5", "P<2.5"), ouc=pair("PC>2.5", "PC<2.5"), oum=pair("Max>2.5", "Max<2.5"),
-                                 hh=int(float(r["HTHG"])) if r.get("HTHG") else None, ha=int(float(r["HTAG"])) if r.get("HTAG") else None,
-                                 hst=int(float(r["HST"])) if r.get("HST") else None, ast=int(float(r["AST"])) if r.get("AST") else None))
+                                 hh=optional_count(r, "HTHG"), ha=optional_count(r, "HTAG"),
+                                 hst=optional_count(r, "HST"), ast=optional_count(r, "AST")))
     rows.sort(key=lambda r: r["d"])
     return rows
 
