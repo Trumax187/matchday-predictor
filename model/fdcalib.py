@@ -76,7 +76,8 @@ if __name__ == "__main__":
     if "--old" in A:
         old = json.load(open(A[A.index("--old") + 1])); s_old = score(rows(P[h:], old["rho"]), old["keys"])
     print(f"{'tip':6} {'raw':>7} {'new cal':>8}" + (f" {'current':>8}" if "--old" in A else "") + "   (log loss on the later half, lower is better)")
-    for k in KEYS: print(f"{k:6} {s_raw[k]:7.4f} {s_new[k]:8.4f}" + (f" {s_old[k]:8.4f}" if "--old" in A else ""))
+    fmt = lambda v: f"{v:7.4f}" if v is not None else "    n/a"
+    for k in KEYS: print(f"{k:6} {fmt(s_raw[k])} {fmt(s_new[k])}" + (f" {fmt(s_old[k])}" if "--old" in A else ""))
     tot = lambda s: sum(v for v in s.values() if v is not None)
     print(f"total  {tot(s_raw):7.4f} {tot(s_new):8.4f}" + (f" {tot(s_old):8.4f}" if "--old" in A else ""))
     # After reporting the honest holdout result, refit the deployable artifact on all available history.
