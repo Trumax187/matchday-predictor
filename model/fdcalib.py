@@ -58,14 +58,15 @@ def score(D, keys):
     return out
 
 if __name__ == "__main__":
-    P = json.load(open(A[1])); out = A[2]
-    rho = float(A[A.index("--rho") + 1]) if "--rho" in A else None
-    if rho is None:
-        best = max(np.arange(-0.3, 0.31, 0.02), key=lambda r: sum(math.log(max(grid(m["lh"], m["la"], r)[min(m["hg"], 10)][min(m["ag"], 10)], 1e-12)) for m in P))
-        rho = round(float(best), 2)
-    print("rho", rho, "games", len(P))
+    P = sorted(json.load(open(A[1])), key=lambda m: m["d"]); out = A[2]
+    if len(P) < 4:
+        raise ValueError("At least four walk-forward predictions are required")
+    fixed_rho = float(A[A.index("--rho") + 1]) if "--rho" in A else None
     h = len(P) // 2
-    Dn_tr, Dn_te = rows(P[:h], rho), rows(P[h:], rho)
+    # Holdout rho is estimated from training matches only; the later half remains unseen.
+    rho_eval = fixed_rho if fixed_rho is not None else fit_rho(P[:h])
+    print("holdout rho", rho_eval, "training games", h, "holdout games", len(P) - h)
+    Dn_tr, Dn_te = rows(P[:h], rho_eval), rows(P[h:], rho_eval)
     new_half = fitkeys(Dn_tr); s_new = score(Dn_te, new_half); s_raw = score(Dn_te, None)
     if "--old" in A:
         old = json.load(open(A[A.index("--old") + 1])); s_old = score(rows(P[h:], old["rho"]), old["keys"])
@@ -73,6 +74,9 @@ if __name__ == "__main__":
     for k in KEYS: print(f"{k:6} {s_raw[k]:7.4f} {s_new[k]:8.4f}" + (f" {s_old[k]:8.4f}" if "--old" in A else ""))
     tot = lambda s: sum(s.values())
     print(f"total  {tot(s_raw):7.4f} {tot(s_new):8.4f}" + (f" {tot(s_old):8.4f}" if "--old" in A else ""))
-    keys = fitkeys(Dn_tr + Dn_te)
-    cal = {"rho": rho, "keys": keys, "n": len(P), "groups": {}, "note": f"Per-tip calibration [slope, intercept on log-odds] fitted on {len(P):,} walk-forward games ({P[0]['d']} to {P[-1]['d']}, 13 leagues, football-data.co.uk) with Dixon-Coles rho {rho}; complements are 1 minus their pair."}
+    # After reporting the honest holdout result, refit the deployable artifact on all available history.
+    rho_final = fixed_rho if fixed_rho is not None else fit_rho(P)
+    D_all = rows(P, rho_final)
+    keys = fitkeys(D_all)
+    cal = {"rho": rho_final, "keys": keys, "n": len(P), "groups": {}, "note": f"Final per-tip calibration fitted on all {len(P):,} walk-forward games ({P[0]['d']} to {P[-1]['d']}, 13 leagues, football-data.co.uk) with Dixon-Coles rho {rho_final}. Holdout evaluation used rho {rho_eval} fitted on the first {h} games and calibration parameters fitted only on that first half; complements are 1 minus their pair."}
     json.dump(cal, open(out, "w"), indent=1); print("wrote", out)
