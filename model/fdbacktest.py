@@ -184,7 +184,10 @@ def report(path, rho=None):
     Q = [m for m in E if m["ouc"] and m["ouo"]]
     def llb(p, y): return -math.log(max(p if y else 1 - p, 1e-9))
     yo = lambda m: m["hg"] + m["ag"] > 2
-    print(f"\nOver 2.5 on {len(Q)} games: model {sum(llb(m['o25'], yo(m)) for m in Q) / len(Q):.4f}  Pinnacle open {sum(llb(devig(m['ouo'])[0], yo(m)) for m in Q) / len(Q):.4f}  close {sum(llb(devig(m['ouc'])[0], yo(m)) for m in Q) / len(Q):.4f}  coin-flip {math.log(2):.4f}")
+    if Q:
+        print(f"\nOver 2.5 on {len(Q)} games: model {sum(llb(m['o25'], yo(m)) for m in Q) / len(Q):.4f}  Pinnacle open {sum(llb(devig(m['ouo'])[0], yo(m)) for m in Q) / len(Q):.4f}  close {sum(llb(devig(m['ouc'])[0], yo(m)) for m in Q) / len(Q):.4f}  coin-flip {math.log(2):.4f}")
+    else:
+        print("\nOver 2.5 comparison skipped: no holdout matches have both opening and closing totals odds.")
     # 5. value bets: app rule (50/50 of model and Pinnacle opening, skip if >12 pts apart, EV>=3%, cons>=30%) vs alternatives
     def sim(label, pf, price, minev=0.03, gap=0.12, minp=0.30):
         nb = pl = clv = 0; stake = 1
