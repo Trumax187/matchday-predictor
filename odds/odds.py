@@ -73,13 +73,30 @@ def parse(e):
     return rec
 
 def match(events, mid, t, h, a):
-    best, score = None, 0
+    """Return a confident same-day fixture match, or None if it is ambiguous."""
+    ranked = []
     for e in events:
         ko = local(e["commence_time"])
-        if ko.strftime("%Y-%m-%d") != mid[:10]: continue
-        s = sim(h, e["home_team"]) + sim(a, e["away_team"]) + (0.3 if ko.strftime("%H:%M") == t else 0)
-        if s > score: best, score = e, s
-    return best if score >= 1.3 else None
+        if ko.strftime("%Y-%m-%d") != mid[:10]:
+            continue
+        home_score = sim(h, e["home_team"])
+        away_score = sim(a, e["away_team"])
+        # A strong match on one team must not compensate for a poor match on the other.
+        if min(home_score, away_score) < 0.65:
+            continue
+        score = home_score + away_score + (0.3 if ko.strftime("%H:%M") == t else 0)
+        ranked.append((score, e))
+
+    if not ranked:
+        return None
+    ranked.sort(key=lambda item: item[0], reverse=True)
+    best_score, best_event = ranked[0]
+    if best_score < 1.3:
+        return None
+    # If two candidates are nearly tied, do not silently attach odds to either fixture.
+    if len(ranked) > 1 and best_score - ranked[1][0] < 0.15:
+        return None
+    return best_event
 
 def cmd_fetch(inp, outp, closing=False):
     today = json.load(open(inp)); out = {}; ev = {}
