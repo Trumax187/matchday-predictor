@@ -18,13 +18,24 @@ class HistoricalLeagueMappingTests(unittest.TestCase):
         self.assertEqual(league_mapping.league_map_asof(training),
                          {"Club A": "en.1", "Club B": "en.1", "Club C": "en.1"})
 
+    def test_future_global_assignment_cannot_override_training_assignment(self):
+        training = [("2025-05-01", "en.2", "Club A", "Club B", 2, 0)]
+        current_global_map = {"Club A": ("2026-27", "en.1"), "Club B": ("2026-27", "en.2")}
+        assignments = league_mapping.fit_league_assignments(
+            training, ["Club A", "Club C"], current_global_map
+        )
+        self.assertEqual(assignments["Club A"], "en.2")
+        self.assertEqual(assignments["Club B"], "en.2")
+        self.assertEqual(assignments["Club C"], "other")
+
+    def test_today_only_team_can_use_current_assignment(self):
+        current = {"New Club": ("2026-27", "en.1")}
+        assignments = league_mapping.fit_league_assignments([], ["New Club"], current)
+        self.assertEqual(assignments["New Club"], "en.1")
+
     def test_later_promotion_is_not_visible_before_it_occurs(self):
-        training_before_promotion = [
-            ("2025-05-01", "en.2", "Club A", "Club B", 2, 0),
-        ]
-        later_history = training_before_promotion + [
-            ("2026-08-01", "en.1", "Club A", "Club C", 1, 0),
-        ]
+        training_before_promotion = [("2025-05-01", "en.2", "Club A", "Club B", 2, 0)]
+        later_history = training_before_promotion + [("2026-08-01", "en.1", "Club A", "Club C", 1, 0)]
         self.assertEqual(league_mapping.league_map_asof(training_before_promotion)["Club A"], "en.2")
         self.assertEqual(league_mapping.league_map_asof(later_history)["Club A"], "en.1")
 
