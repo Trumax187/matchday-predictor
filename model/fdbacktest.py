@@ -108,7 +108,8 @@ def predict(folder, out, half, ridge, start="2024-08-01", step=14, sot=0.0):
                 L = lam(m["h"], m["a"], m["lg"], m["lg"])
                 if L: preds.append({**m, "lh": round(L[0], 4), "la": round(L[1], 4), "nh": sum(1 for x in tr[-4000:] if m["h"] in (x["h"], x["a"])), "na": sum(1 for x in tr[-4000:] if m["a"] in (x["h"], x["a"]))})
         print(t, len(te), file=sys.stderr); t = t2
-    json.dump(preds, open(out, "w"))
+    with open(out, "w", encoding="utf-8") as fh:
+        json.dump(preds, fh)
     print("predictions", len(preds))
 
 # ---------- scoring ----------
@@ -144,7 +145,8 @@ def fit_rho(rows):
     return best[0]
 
 def report(path, rho=None):
-    P = json.load(open(path))
+    with open(path, encoding="utf-8") as fh:
+        P = json.load(fh)
     P = sorted((m for m in P if m["pc"] and m["po"]), key=lambda m: m["d"])
     if len(P) < 4:
         raise ValueError("At least four matches with opening and closing odds are required")
@@ -213,7 +215,11 @@ def report(path, rho=None):
         sim(f"fitted pool w={tr}, EV>=5% at {price}", lambda m, i: pool(m, tr)[i], price, minev=0.05)
     # 6. accumulators: average Bet365 margin and what a 5-leg slip of favourites returns
     mg = [sum(1 / x for x in m["b365"]) - 1 for m in E if m["b365"]]
-    print(f"\nBet365 average 1X2 margin {100 * np.mean(mg):.1f}%  ->  a 5-leg slip keeps about {100 * (1 / (1 + np.mean(mg))) ** 5:.0f}% of fair value")
+    if mg:
+        avg_margin = float(np.mean(mg))
+        print(f"\nBet365 average 1X2 margin {100 * avg_margin:.1f}%  ->  a 5-leg slip keeps about {100 * (1 / (1 + avg_margin)) ** 5:.0f}% of fair value")
+    else:
+        print("\nBet365 margin analysis skipped: no holdout matches have complete Bet365 1X2 odds.")
     byday = {}
     for m in E:
         if m["b365"]:
