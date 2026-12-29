@@ -1,0 +1,48 @@
+"""Regression tests for incomplete bookmaker market coverage in reports."""
+import contextlib
+import io
+import json
+import pathlib
+import sys
+import tempfile
+import unittest
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "model"))
+import fdbacktest
+
+
+class BacktestReportTests(unittest.TestCase):
+    def test_report_skips_over_under_metrics_when_holdout_has_no_totals_odds(self):
+        rows = []
+        scores = [(1, 0), (0, 0), (2, 1), (1, 2), (0, 1), (3, 1)]
+        for index, (hg, ag) in enumerate(scores):
+            rows.append({
+                "d": f"2025-01-{index + 1:02d}",
+                "lh": 1.35 + index * 0.03,
+                "la": 1.05 + index * 0.02,
+                "hg": hg,
+                "ag": ag,
+                "po": [2.1, 3.2, 3.6],
+                "pc": [2.0, 3.3, 3.8],
+                "ouo": None,
+                "ouc": None,
+                "b365": [2.0, 3.2, 3.7],
+                "mx": [2.05, 3.3, 3.9],
+            })
+
+        with tempfile.TemporaryDirectory() as directory:
+            path = pathlib.Path(directory) / "predictions.json"
+            path.write_text(json.dumps(rows), encoding="utf-8")
+            output = io.StringIO()
+            with contextlib.redirect_stdout(output):
+                fdbacktest.report(str(path))
+
+        self.assertIn(
+            "Over 2.5 comparison skipped: no holdout matches have both opening and closing totals odds.",
+            output.getvalue(),
+        )
+        self.assertIn("Calibration diagnostics", output.getvalue())
+
+
+if __name__ == "__main__":
+    unittest.main()
