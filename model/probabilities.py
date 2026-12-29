@@ -4,6 +4,12 @@ import math
 
 def probs(lh, la):
     """Return normalized (home win, draw, away win) probabilities."""
+    try:
+        if isinstance(lh, bool) or isinstance(la, bool):
+            raise ValueError
+        lh, la = float(lh), float(la)
+    except (TypeError, ValueError, OverflowError):
+        raise ValueError("expected-goal rates must be numeric and finite in (0, 100]") from None
     if any(not math.isfinite(x) or x <= 0 or x > 100 for x in (lh, la)):
         raise ValueError("expected-goal rates must be finite and in (0, 100]")
 
