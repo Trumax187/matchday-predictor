@@ -15,6 +15,9 @@ def rates_from_log(log_home, log_away):
     if any(not math.isfinite(x) or x > upper for x in (log_home, log_away)):
         raise ArithmeticError("fitted expected-goal rate is non-finite or exceeds 100")
     rates = math.exp(log_home), math.exp(log_away)
+    # exp(log(100)) can round a few ulps above 100; clamp only that
+    # floating-point boundary noise, never a materially excessive rate.
+    rates = tuple(100.0 if 100.0 < x <= 100.0 * (1.0 + 1e-12) else x for x in rates)
     if any(not math.isfinite(x) or x <= 0 or x > 100 for x in rates):
         raise ArithmeticError("fitted expected-goal rate is outside (0, 100]")
     return rates
