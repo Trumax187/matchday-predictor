@@ -132,7 +132,17 @@ def stat(lst, name):
     for x in lst or []:
         if x["type"] == name:
             v = x["value"]
-            return int(v) if isinstance(v, (int, float)) else (int(v) if isinstance(v, str) and v.isdigit() else 0)
+            if isinstance(v, bool):
+                return None
+            if isinstance(v, (int, float)):
+                return int(v) if math.isfinite(v) and v >= 0 else None
+            if isinstance(v, str):
+                try:
+                    n = float(v)
+                    return int(n) if math.isfinite(n) and n >= 0 and n.is_integer() else None
+                except ValueError:
+                    return None
+            return None
     return None
 
 
@@ -186,10 +196,13 @@ def collect(dbp, dates, floor=8):
                     H, A = A, H
                 row["c"] = [stat(H["statistics"], "Corner Kicks"), stat(A["statistics"], "Corner Kicks"),
                             stat(H.get("statistics_1h"), "Corner Kicks"), stat(A.get("statistics_1h"), "Corner Kicks")]
-                row["k"] = [(stat(H["statistics"], "Yellow Cards") or 0) + (stat(H["statistics"], "Red Cards") or 0),
-                            (stat(A["statistics"], "Yellow Cards") or 0) + (stat(A["statistics"], "Red Cards") or 0),
-                            ((stat(H.get("statistics_1h"), "Yellow Cards") or 0) + (stat(H.get("statistics_1h"), "Red Cards") or 0)) if H.get("statistics_1h") else None,
-                            ((stat(A.get("statistics_1h"), "Yellow Cards") or 0) + (stat(A.get("statistics_1h"), "Red Cards") or 0)) if A.get("statistics_1h") else None]
+                def card_total(stats):
+                    if stats is None:
+                        return None
+                    yellow, red = stat(stats, "Yellow Cards"), stat(stats, "Red Cards")
+                    return yellow + red if yellow is not None and red is not None else None
+                row["k"] = [card_total(H["statistics"]), card_total(A["statistics"]),
+                            card_total(H.get("statistics_1h")), card_total(A.get("statistics_1h"))]
                 if row["c"][0] is None:
                     row["c"] = None
                 done_s += 1
