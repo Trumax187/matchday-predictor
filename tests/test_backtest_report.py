@@ -77,5 +77,25 @@ class BacktestReportTests(unittest.TestCase):
         self.assertIn("Calibration diagnostics", output.getvalue())
 
 
+    def test_predict_cli_fails_clearly_when_history_folder_is_empty(self):
+        with tempfile.TemporaryDirectory() as directory:
+            output_path = pathlib.Path(directory) / "predictions.json"
+            result = __import__("subprocess").run(
+                [sys.executable, str(pathlib.Path(fdbacktest.__file__)), "predict", directory, str(output_path)],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("No usable historical matches found", result.stderr)
+        self.assertNotIn("Traceback", result.stderr)
+        self.assertFalse(output_path.exists())
+
+    def test_fit_rejects_empty_training_matches(self):
+        with self.assertRaisesRegex(ValueError, "without training matches"):
+            fdbacktest.fit([], __import__("datetime").date(2025, 1, 1))
+
+
 if __name__ == "__main__":
     unittest.main()
