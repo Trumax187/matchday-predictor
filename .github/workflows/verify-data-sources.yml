@@ -16,58 +16,71 @@ jobs:
           ODDS_KEY: ${{ secrets.ODDS_KEY }}
           AF_KEY: ${{ secrets.AF_KEY }}
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
-          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
         run: |
           python - <<'PY'
           import json, os, sys, urllib.request, urllib.error
           from urllib.parse import urlencode
 
-          required = ["ODDS_KEY", "AF_KEY", "SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY"]
+          required = ["ODDS_KEY", "AF_KEY", "SUPABASE_URL", "SUPABASE_SECRET_KEY"]
           missing = [k for k in required if not os.environ.get(k, "").strip()]
           if missing:
               print("Missing GitHub Actions secrets:", ", ".join(missing))
               sys.exit(1)
           print("All four required secrets are present.")
 
+          failures = []
+
           def request(label, url, headers=None):
               req = urllib.request.Request(url, headers=headers or {})
               try:
-                  with urllib.request.urlopen(req, timeout=25) as r:
-                      body = r.read()
-                      print(f"{label}: HTTP {r.status}")
-                      return r.status, dict(r.headers), body
-              except urllib.error.HTTPError as e:
-                  body = e.read()
-                  print(f"{label}: HTTP {e.code}")
+                  with urllib.request.urlopen(req, timeout=25) as response:
+                      body = response.read()
+                      print(f"{label}: HTTP {response.status}")
+                      return response.status, dict(response.headers), body
+              except urllib.error.HTTPError as error:
+                  body = error.read()
+                  print(f"{label}: HTTP {error.code}")
                   try:
                       payload = json.loads(body)
-                      errors = payload.get("errors") or payload.get("message") or payload.get("hint")
-                      if errors:
-                          print(f"{label} response:", str(errors)[:400])
+                      detail = payload.get("message") or payload.get("hint") or payload.get("details") or payload.get("code")
+                      if detail:
+                          print(f"  API message: {str(detail)[:300]}")
                   except Exception:
                       pass
-                  return e.code, dict(e.headers), body
-              except Exception as e:
-                  print(f"{label}: request failed ({type(e).__name__})")
+                  failures.append(f"{label} returned HTTP {error.code}")
+                  return error.code, dict(error.headers), body
+              except Exception as error:
+                  print(f"{label}: request failed ({type(error).__name__})")
+                  failures.append(f"{label} request failed")
                   return 0, {}, b""
 
           base = os.environ["SUPABASE_URL"].strip().rstrip("/")
-          sbkey = os.environ["SUPABASE_SERVICE_ROLE_KEY"].strip()
-          sbheaders = {"apikey": sbkey, "Authorization": "Bearer " + sbkey}
-          for table, col in [("mp_system", "id"), ("mp_days", "date"), ("mp_results", "id")]:
-              url = base + "/rest/v1/" + table + "?" + urlencode({"select": col, "limit": "2"})
-              code, _, body = request("Supabase " + table, url, sbheaders)
+          if not base.startswith("https://") or ".supabase.co" not in base:
+              print("SUPABASE_URL must be the full HTTPS Project URL.")
+              sys.exit(1)
+
+          # New Supabase sb_secret_* keys are API keys, not JWTs.
+          # Send them only in the apikey header, never as Bearer tokens.
+          sbheaders = {"apikey": os.environ["SUPABASE_SECRET_KEY"].strip()}
+          for table in ["mp_system", "mp_days", "mp_results"]:
+              query = urlencode({"select": "*", "limit": "1"})
+              code, _, _ = request(f"Supabase table {table}", f"{base}/rest/v1/{table}?{query}", sbheaders)
               if code == 200:
-                  try:
-                      rows = json.loads(body)
-                      print(f"  accessible; sample rows returned: {len(rows)}")
-                      if table == "mp_system":
-                          print("  system record IDs:", ", ".join(str(x.get("id")) for x in rows) or "(none in first two rows)")
-                  except Exception:
-                      print("  response was not valid JSON")
+                  print("  table is reachable; no row contents displayed")
 
           afheaders = {"x-apisports-key": os.environ["AF_KEY"].strip()}
-          request("API-Football account status", "https://v3.football.api-sports.io/status", afheaders)
+          code, _, body = request("API-Football account status", "https://v3.football.api-sports.io/status", afheaders)
+          if code == 200:
+              try:
+                  status = json.loads(body).get("response", {})
+                  account = status.get("account", {})
+                  subscription = status.get("subscription", {})
+                  print("  account status:", account.get("status", "returned"))
+                  print("  subscription:", subscription.get("plan", "not reported"))
+                  print("  requests used today:", status.get("requests", {}).get("current", "not reported"))
+              except Exception:
+                  print("  status endpoint returned HTTP 200")
 
           oddsurl = "https://api.the-odds-api.com/v4/sports/?all=false&apiKey=" + os.environ["ODDS_KEY"].strip()
           code, headers, body = request("The Odds API sports feed", oddsurl)
@@ -76,9 +89,20 @@ jobs:
                   sports = json.loads(body)
                   wanted = {"soccer_uefa_champs_league", "soccer_epl", "soccer_spain_la_liga",
                             "soccer_italy_serie_a", "soccer_germany_bundesliga", "soccer_france_ligue_one"}
-                  found = sorted(wanted.intersection(x.get("key", "") for x in sports))
-                  print("  six main league odds feeds visible:", len(found), "/ 6")
+                  found = sorted(wanted.intersection(item.get("key", "") for item in sports))
+                  print("  target main league feeds available:", len(found), "/ 6")
+                  print("  available target leagues:", ", ".join(found) if found else "none")
                   print("  remaining API credits:", headers.get("x-requests-remaining", "not reported"))
+                  if not found:
+                      failures.append("The Odds API returned no target main-league feeds")
               except Exception:
-                  print("  response was not valid JSON")
+                  failures.append("The Odds API response was not valid JSON")
+
+          if failures:
+              print("\nVerification failed:")
+              for failure in failures:
+                  print(" -", failure)
+              sys.exit(1)
+
+          print("\nAll configured data-source checks passed.")
           PY
