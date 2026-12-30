@@ -1,0 +1,34 @@
+name: Matchday closing odds
+
+on:
+  workflow_dispatch:
+  schedule:
+    # 16:41 Africa/Lusaka (UTC+2) = 14:41 UTC
+    - cron: "41 14 * * *"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: matchday-closing-odds
+  cancel-in-progress: false
+
+jobs:
+  closing-odds:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Run closing-odds update
+        env:
+          ODDS_KEY: ${{ secrets.ODDS_KEY }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: python scripts/closing_odds.py
